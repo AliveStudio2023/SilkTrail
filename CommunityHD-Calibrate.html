@@ -1,0 +1,406 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>丝迹 · 截图地图校准</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#14272a;color:#e9efe7;font:15px/1.53 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1420px;padding:22px min(3vw,36px);margin:auto}h1,h2,p{margin:5px 0 10px}h1{color:#f0d1a2;font-size:clamp(28px,4vw,44px)}h2{font-size:18px}.muted,small{color:#a5bfb5}.warning{color:#f5c389}a{color:#9edcc9}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}button,select,label.file{border:1px solid #587970;border-radius:7px;background:#244046;color:#f3eee2;padding:7px 10px;font:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}.file input{display:block;font-size:12px;max-width:200px}.main{display:grid;grid-template-columns: minmax(0,2.25fr) minmax(260px,1fr);gap:12px;margin:13px 0}.panel{background:#1a3336;border:1px solid #375457;border-radius:10px;padding:11px;min-width:0}svg{width:100%;display:block;background:#0f2529;border:1px solid #42615d;border-radius:7px}#map{height:clamp(360px,47vw,690px);cursor:grab;touch-action:none}#map.mark{cursor:crosshair}#mini{height:190px}.nums{font-variant-numeric:tabular-nums}ol{padding-left:28px}.ok{color:#9fdfc0}.note{padding:7px 9px;background:#223e43;border-radius:7px}.metrics{margin:8px 0;font-size:13px}.dim{font-size:13px}footer{border-top:1px solid #4d635a;padding-top:8px;margin-top:12px;font-size:12px}@media(max-width:800px){.main{grid-template-columns:1fr}#map{height:450px}}
+</style></head><body><main>
+<small>SILKTRAIL &nbsp; / &nbsp; SCREENSHOT OVERLAY LAB</small><h1>丝迹 · 截图地图校准</h1>
+<p>在本地截图底图上重叠已记录的游戏坐标。校准以房间为单位，不把官方示意地图拉伸到截图上。</p>
+<div class="bar">
+<label class="file">① 导入丝迹日志 <input id="logs" type="file" accept=".jsonl" multiple></label>
+<label class="file">② 导入自有或获准 PNG <input id="base" type="file" accept=".png,image/png"></label>
+<button type="button" id="demo">查看合成示例</button>
+<label>周目 <select id="run"></select></label><label>到访 <select id="visit"></select></label>
+</div>
+<p id="status" role="status" class="muted">选取日志和本机 PNG。为防浏览器内存不足，严格核验指定 20500 × 15000 社区原档的 SHA-256 后才开放该例外；其他 PNG 仍上限 6,000 万像素、120 MiB。</p>
+<div class="main">
+<section class="panel">
+<div class="bar"><h2>截图底图与足迹</h2><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="缩小">－</button><button type="button" id="reset">全图复位</button><label><input id="all" type="checkbox" checked> 显示所有已校准房间</label></div>
+<svg id="map" viewBox="0 0 600 380" role="group" aria-label="截图底图；选择样本后点击它对应的同一地标"></svg>
+<p id="metric" class="metrics muted"></p>
+</section>
+<section class="panel">
+<h2>③ 对齐当前房间</h2>
+<p class="dim">先在小图选一个能辨认的采样点，再点击主图同一地标。选择横纵都分散的 3 对点；第 4 对独立验证。图片是拼接截图，其他房间须单独校准。</p>
+<svg id="mini" viewBox="0 0 500 230" role="group" aria-label="可点击实际采样点的小图"></svg>
+<div class="bar"><label>采样 <select id="point"></select></label><button type="button" id="arm">在大图放置</button></div>
+<p id="markHelp" class="note dim" role="status">点击一个采样点，随后到大图选择落点。</p>
+<ol id="anchors" class="nums dim"></ol>
+<div class="bar"><button type="button" id="undo">撤销最后一个锚点</button><button type="button" id="clear">清空本房校准</button></div>
+<div class="bar"><button type="button" id="saveCal">本地保存校准</button><label class="file">读取校准 <input id="cal" type="file" accept=".json,application/json"></label></div>
+<small>校准文件仅存图像指纹、房间 ID 和对应锚点；不含底图或整局日志。只在对齐通过且图像指纹相符时使用。</small>
+</section></div>
+<footer>截图地图作品署名 RainingChain 与 IdoManti。本工具不内置地图、不加载远端瓦片、不上传日志。绿色轨迹只连接同次访问、同一连续观测段的邻近采样点；灰色或未显示不代表未到过。</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), ns="http://www.w3.org/2000/svg";
+const finite=n=>Number.isFinite(n)&&Math.abs(n)<=1e7;
+const roomKey=a=>typeof a==="string"?a.toLowerCase():"";
+const readable=a=>typeof a==="string"&&a.length>0&&a.length<=240;
+const bound=(x,l,h)=>Math.min(h,Math.max(l,x));
+const bigJump=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)>20;
+const goodStroke=s=>Number.isSafeInteger(s)||readable(s);
+const goodPair=p=>p&&[p.x,p.y,p.u,p.v].every(finite);
+function fit(pts,w,h){
+ if(!Array.isArray(pts)||pts.length<3||pts.length>10||pts.some(p=>!goodPair(p)||p.u<0||p.v<0||p.u>w||p.v>h))return {reason:"需要至少 3 个有效锚点。"};
+ const [a,b,c]=pts, dx=b.x-a.x,dy=b.y-a.y,ex=c.x-a.x,ey=c.y-a.y;
+ const base=Math.max(dx*dx+dy*dy,ex*ex+ey*ey,(b.x-c.x)**2+(b.y-c.y)**2);
+ if(base<9||Math.abs(dx*ey-dy*ex)/base<.065)return {reason:"前三个锚点太近或接近同一直线；请分散选点。"};
+ const fitPts=pts.slice(0,3), avg=k=>fitPts.reduce((s,p)=>s+p[k],0)/3;
+ const ax=avg("x"),ay=avg("y"),au=avg("u"),av=avg("v");
+ const reg=(k,out,xx,yy)=>fitPts.reduce((s,p)=>s+(p[k]-xx)*(p[out]-yy),0)/fitPts.reduce((s,p)=>s+(p[k]-xx)**2,0);
+ const sx=reg("x","u",ax,au),sy=reg("y","v",ay,av);
+ if(!finite(sx)||!finite(sy)||sx<=0||sy>=0||sx/(-sy)<.92||sx/(-sy)>1.087)return {reason:"方向或横纵比例不一致；请确认点击在同一房间的同一地标。"};
+ const fitX=sx,fitY=sy, tx=au-sx*ax,ty=av-sy*ay;
+ const model={fitX,fitY,tx,ty}, err=p=>Math.hypot(p.u-(fitX*p.x+tx),p.v-(fitY*p.y+ty));
+ const span=Math.max(...fitPts.map(p=>Math.max(...fitPts.map(q=>Math.hypot(p.u-q.u,p.v-q.v)))));
+ if(span<16)return {reason:"底图中的锚点跨度不到 16 像素，放大后拉开重选。"};
+ const tol=bound(span*.022,2.5,9), initial=Math.max(...fitPts.map(err));
+ if(initial>tol)return {reason:"3 个拟合点不能一致对齐（偏差 "+initial.toFixed(1)+" px；门槛 "+tol.toFixed(1)+" px）。"};
+ const minDistinct=Math.max(.65,Math.sqrt(base)*.08);
+ const hold=pts.slice(3).filter(p=>fitPts.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>=minDistinct));
+ if(pts.length>3&&(!hold.length||hold.length!==pts.length-3))return {reason:"第 4 个验证点过于接近拟合点，请选另一处。"};
+ const max=hold.length?Math.max(...hold.map(err)):null;
+ if(max!=null&&max>tol)return {reason:"验证点偏差 "+max.toFixed(1)+" px，超过 "+tol.toFixed(1)+" px。轨迹未绘制。"};
+ const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),x1=Math.min(...xs),x2=Math.max(...xs),y1=Math.min(...ys),y2=Math.max(...ys);
+ return {...model,max,tol,verified:max!==null,bounds:[x1-(x2-x1)*.55,y1-(y2-y1)*.55,x2+(x2-x1)*.55,y2+(y2-y1)*.55]};
+}
+function project(m,p,w,h){
+ if(!m||!m.verified)return null;
+ const [x1,y1,x2,y2]=m.bounds;
+ if(p.x<x1||p.x>x2||p.y<y1||p.y>y2)return null;
+ const u=m.fitX*p.x+m.tx,v=m.fitY*p.y+m.ty;
+ return u>=0&&v>=0&&u<=w&&v<=h?{u,v}:null;
+}
+function canJoin(a,b){
+ if(!a||b.cut||!goodStroke(a.stroke)||a.stroke!==b.stroke||bigJump(a,b))return false;
+ const dt=Date.parse(b.utc)-Date.parse(a.utc);return dt>=0&&dt<=10000;
+}
+function readRows(s){
+ const ok=[];let bad=0;
+ for(const line of s.split(/\r?\n/u)){
+  if(!line.trim())continue;
+  try{
+   if(line.length>32768)throw Error();
+   const e=JSON.parse(line);
+   if(!e||e.schema!==1||!readable(e.run)||!readable(e.session)||!readable(e.kind)||!Number.isSafeInteger(e.n)||e.n<1||typeof e.utc!=="string"||!Number.isFinite(Date.parse(e.utc)))throw Error();
+   ok.push(e);
+  }catch{bad++;}
+ }
+ return {ok,bad};
+}
+function organize(rows,run){
+ const first=new Map(),seen=new Set(),out=[];
+ for(const e of rows){
+  if(e.run!==run)continue;
+  const id=JSON.stringify([e.session,e.n]);if(seen.has(id))continue;seen.add(id);out.push(e);
+  if(!first.has(e.session)||e.n<first.get(e.session).n)first.set(e.session,e);
+ }
+ out.sort((a,b)=>a.session===b.session?a.n-b.n:Date.parse(first.get(a.session).utc)-Date.parse(first.get(b.session).utc)||a.session.localeCompare(b.session));
+ let session=null,active=null,suspended=null,cut=false;
+ const visits=[];
+ for(const e of out){
+  if(e.session!==session||e.kind==="session"){session=e.session;active=suspended=null;cut=true;}
+  switch(e.kind){
+   case "room": if(readable(e.id)){active={id:e.id,label:readable(e.regionLabel)?e.regionLabel:null,num:visits.length+1,nativeVisit:e.visit,utc:e.utc,points:[]};visits.push(active);suspended=null;cut=true;}break;
+   case "stop": active=suspended=null;cut=true;break;
+   case "gap": suspended=active||suspended;active=null;cut=true;break;
+   case "death": active=suspended=null;cut=true;break;
+   case "point": {
+    if(!active&&suspended&&e.visit!=null&&e.visit===suspended.nativeVisit&&roomKey(suspended.id)===roomKey(e.room)){active=suspended;suspended=null;}
+    if(active&&readable(e.room)&&roomKey(active.id)===roomKey(e.room)&&
+       (e.visit==null||active.nativeVisit==null||e.visit===active.nativeVisit)&&finite(e.x)&&finite(e.y)){
+     active.points.push({x:e.x,y:e.y,utc:e.utc,stroke:e.stroke,cut});cut=false;
+    }else{cut=true;}
+    break;
+   }
+  }
+ }
+ return visits;
+}
+function pngInfo(buf){
+ const u=new Uint8Array(buf),d=new DataView(buf);
+ if(u.length<24||![137,80,78,71,13,10,26,10].every((v,i)=>u[i]===v)||d.getUint32(8)!==13||String.fromCharCode(...u.slice(12,16))!=="IHDR")throw Error("只接受有效 PNG（不接受远端网址或 SVG）。");
+ const w=d.getUint32(16),h=d.getUint32(20);
+ if(!w||!h||((w!==20500||h!==15000)&&(w*h>60e6||Math.max(w,h)>16000)))throw Error("底图超过允许的解码尺寸。请先用本地图像工具裁出所需区域。");
+ return {w,h};
+}
+const pickId=()=>Number($("visit").value);
+let records=[],visits=[],base=null,camera=null,cal=new Map(),pending=false,drag=null,muteClick=false,pointChoices=[],demo=false,logSeq=0,imgSeq=0;
+function svg(n,a,p){const s=document.createElementNS(ns,n);for(const [k,v] of Object.entries(a))s.setAttribute(k,String(v));p.appendChild(s);return s;}
+function text(p,x,y,s,a={}){svg("text",{x,y,...a},p).textContent=s;}
+const status=s=>$("status").textContent=s;
+function empty(v,w,h,s){v.setAttribute("viewBox",[0,0,w,h].join(" "));text(v,w/2,h/2,s,{fill:"#a5bfb5","font-size":15,"text-anchor":"middle"});}
+function current(){return visits[pickId()]||null;}
+function pairs(){return current()?(cal.get(roomKey(current().id))||[]):[];}
+function fitHere(){return base?fit(pairs(),base.w,base.h):{reason:"请先导入底图。"};}
+function setBox(b=null){
+ if(!base)return;
+ const w=bound(b?.w??base.w,base.w/32,base.w),h=w*base.h/base.w;
+ camera={x:bound(b?.x??0,0,base.w-w),y:bound(b?.y??0,0,base.h-h),w,h};
+ $("map").setAttribute("viewBox",[camera.x,camera.y,w,h].join(" "));
+}
+function zoom(k,px=null,py=null){
+ if(!base||!camera)return;
+ const c=camera,w=bound(c.w*k,base.w/32,base.w), h=w*base.h/base.w;
+ px??=c.x+c.w/2;py??=c.y+c.h/2;
+ setBox({x:px-(px-c.x)*w/c.w,y:py-(py-c.y)*h/c.h,w,h});
+ drawMap();
+}
+function choosePoint(i,arm=false){
+ if(!pointChoices.includes(i))return;
+ $("point").value=String(i);if(arm)armPoint();
+}
+function armPoint(){
+ if(!base||!current()?.points[Number($("point").value)]||pairs().length>=10)return;
+ pending=true;wire();
+}
+function ptBox(v){
+ let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity;
+ for(const p of v.points){x1=Math.min(x1,p.x);x2=Math.max(x2,p.x);y1=Math.min(y1,-p.y);y2=Math.max(y2,-p.y);}
+ return {x1,y1,w:Math.max(x2-x1,1),h:Math.max(y2-y1,1)};
+}
+function drawMini(){
+ const v=current(),m=$("mini");m.replaceChildren();
+ if(!v?.points.length){empty(m,500,230,"这次到访没有坐标采样");return;}
+ const {x1,y1,w,h}=ptBox(v),s=Math.max(w,h,3)*.019;
+ m.setAttribute("viewBox",[x1-s*5,y1-s*5,w+s*10,h+s*10].join(" "));
+ let last=null,d="";
+ for(const p of v.points){if(canJoin(last,p))d+=`M${last.x} ${-last.y}L${p.x} ${-p.y} `;last=p;}
+ if(d)svg("path",{d,fill:"none",stroke:"#618e89","stroke-width":s*.65},m);
+ for(const i of pointChoices){
+  const p=v.points[i];if(!p)continue;
+  const selected=Number($("point").value)===i;
+  const c=svg("circle",{cx:p.x,cy:-p.y,r:s*(selected?1.1:.74),fill:selected?"#ffcb8a":"#98daca",stroke:"#253b35","stroke-width":s*.28,role:"button",tabindex:"0","aria-label":"采样 "+(i+1)},m);
+  c.onclick=()=>choosePoint(i,true);c.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choosePoint(i,true);}};
+  svg("title",{},c).textContent="#"+(i+1)+" · x "+p.x.toFixed(1)+" · y "+p.y.toFixed(1);
+ }
+}
+function drawMap(){
+ const map=$("map");map.replaceChildren();
+ if(!base){empty(map,600,380,"导入本地 PNG 或打开合成示例");$("metric").textContent="";return;}
+ if(!camera)setBox();
+ svg("image",{href:base.url,x:0,y:0,width:base.w,height:base.h,preserveAspectRatio:"none","pointer-events":"none"},map);
+ const show=$("all").checked?visits:(current()?[current()]:[]),cache=new Map(),paths=[];
+ let known=0,drawn=0,hidden=0,total=0,skippedRoom=0;
+ for(const v of show){
+  if(!v.points.length)continue;
+  const k=roomKey(v.id);if(!cache.has(k))cache.set(k,fit(cal.get(k)||[],base.w,base.h));
+  const m=cache.get(k);
+  total+=v.points.length;
+  if(!m.verified){skippedRoom++;hidden+=v.points.length;continue;}
+  known++;
+  let d="",last=null,lastP=null,begin=null,end=null;
+  for(const p of v.points){
+   const q=project(m,p,base.w,base.h);
+   if(!q){last=lastP=null;hidden++;continue;}
+   drawn++;if(!begin)begin=q;end=q;
+   const frag=`${q.u.toFixed(2)} ${q.v.toFixed(2)}`;
+   if(last&&canJoin(lastP,p))d+="L"+frag;else d+="M"+frag;
+   last=q;lastP=p;
+  }
+  if(begin)paths.push({d,begin,end,selected:v===current()});
+ }
+ const s=Math.max(camera.w,camera.h)/540, overlay=svg("g",{"pointer-events":"none"},map);
+ for(const p of paths)if(p.d){
+  const color=p.selected?"#baf6dd":"#8bd8c0";
+  svg("path",{d:p.d,fill:"none",stroke:"#153c33","stroke-width":s*4,"stroke-linecap":"round","stroke-linejoin":"round"},overlay);
+  svg("path",{d:p.d,fill:"none",stroke:color,"stroke-opacity":p.selected?1:.70,"stroke-width":s*2.1,"stroke-linecap":"round","stroke-linejoin":"round"},overlay);
+  for(const [q,atStart] of [[p.begin,true],[p.end,false]])svg("circle",{cx:q.u,cy:q.v,r:s*(atStart?2.8:2.1),fill:atStart?"#8cdfbd":"#b6eedd",stroke:"#12362d","stroke-width":s*.86},overlay);
+ }
+ const arr=pairs();
+ for(const [i,p] of arr.entries()){
+  const col=i<3?"#f5ce90":"#aff0cc";
+  svg("circle",{cx:p.u,cy:p.v,r:s*4.6,fill:"none",stroke:"#12322e","stroke-width":s*3},overlay);
+  svg("circle",{cx:p.u,cy:p.v,r:s*4.6,fill:"none",stroke:col,"stroke-width":s*1.45},overlay);
+  text(overlay,p.u+7*s,p.v-2*s,String(i+1),{fill:col,stroke:"#14352c","stroke-width":s*1.8,"paint-order":"stroke","font-size":11*s});
+ }
+ $("metric").textContent=base.w+" × "+base.h+" px · 已绘制 "+drawn+"/"+total+" 个采样 · "+known+" 次已校准到访"+(skippedRoom?" · "+skippedRoom+" 次待校准":"")+(hidden?" · "+hidden+" 个采样未投影":"")+(demo?" · 合成图，非游戏原图":"");
+}
+function wire(){
+ const p=pairs(), f=fitHere(),ready=!!(base&&current()?.points.length);
+ $("zoomIn").disabled=$("zoomOut").disabled=$("reset").disabled=!base;
+ $("arm").disabled=!ready||p.length>=10;
+ $("undo").disabled=$("clear").disabled=!p.length;
+ $("saveCal").disabled=!base||![...cal.values()].some(v=>fit(v,base.w,base.h).verified);
+ $("map").classList.toggle("mark",pending);
+ $("anchors").replaceChildren();
+ for(const [i,q] of p.entries()){
+  const li=document.createElement("li");li.textContent=(i<3?"拟合":"验证")+"：(" +q.x.toFixed(1)+", "+q.y.toFixed(1)+") ↦ ("+q.u.toFixed(0)+", "+q.v.toFixed(0)+")";$("anchors").append(li);
+ }
+ const h=$("markHelp");h.classList.toggle("ok",!!f.verified&&!pending);
+ h.textContent=pending?"请在大图点击同一处地标；拖动仍可平移。":
+ f.verified?"独立验证通过：最大偏差 "+f.max.toFixed(2)+" px（门槛 "+f.tol.toFixed(1)+" px）。":
+ p.length===3&&!f.reason?"已拟合，请新增第 4 个不同地标验证；验证前不画轨迹。":
+ p.length>=3?(f.reason||"锚点待验证。"):
+ "还需 "+(3-p.length)+" 个拟合锚点及 1 个独立验证点。";
+ drawMini();drawMap();
+}
+function setVisit(){
+ pending=false;
+ const v=current(),z=$("point");z.replaceChildren();pointChoices=[];
+ if(v?.points.length){
+  const stride=Math.max(1,Math.ceil(v.points.length/420));
+  for(let i=0;i<v.points.length;i+=stride)pointChoices.push(i);
+  if(pointChoices.at(-1)!==v.points.length-1)pointChoices.push(v.points.length-1);
+  for(const i of pointChoices){
+   const p=v.points[i];z.add(new Option("#"+(i+1)+" · ("+p.x.toFixed(1)+", "+p.y.toFixed(1)+")",String(i)));
+  }
+ }
+ wire();
+}
+function setRun(){
+ visits=organize(records,$("run").value);
+ $("visit").replaceChildren();
+ for(const [i,v] of visits.entries()){
+  $("visit").add(new Option("#"+v.num+" · "+(v.label?v.label+" · ":"")+v.id+" · "+v.points.length+" 点",String(i)));
+ }
+ const first=visits.findIndex(v=>v.points.length);if(first>=0)$("visit").value=String(first);
+ setVisit();
+}
+function setLogs(rows){
+ records=rows;const sl=$("run");sl.replaceChildren();const seen=new Set();
+ for(const e of rows){
+  if(seen.has(e.run))continue;seen.add(e.run);sl.add(new Option((e.slot==="演示"?"合成示例":"档位 "+(e.slot??"未知"))+" · "+new Date(e.utc).toLocaleDateString("zh-CN"),e.run));
+ }
+ setRun();
+}
+const pixel=e=>{const a=$("map").getScreenCTM();return a?new DOMPoint(e.clientX,e.clientY).matrixTransform(a.inverse()):null;};
+function dropPair(i=null){
+ const v=current();if(!v)return;
+ const k=roomKey(v.id),p=pairs();
+ if(i===null)cal.delete(k);else{cal.set(k,p.slice(0,-1));}
+ pending=false;wire();
+}
+function mapPair(u,v){
+ const l=current(), p=l?.points[Number($("point").value)];
+ if(!base||!p||!pending||u<0||v<0||u>base.w||v>base.h||pairs().length>=10)return;
+ const list=pairs();
+ if(list.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<.16)){status("这个游戏位置已作为锚点。请选择另一个采样。");return;}
+ cal.set(roomKey(l.id),list.concat({x:p.x,y:p.y,u,v}));
+ pending=false;wire();
+}
+async function loadPng(f){
+ if(!f||f.size>120*1024*1024)throw Error("PNG 体积超过 120 MiB。");
+ const {w,h}=pngInfo(await f.slice(0,24).arrayBuffer());
+ const hash=crypto.subtle?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await f.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""):null;
+ if(w===20500&&h===15000&&hash!=="9069fea5ed4cd540273d0bc0ce92c3c742711e3370435781a25cf1ec179e5207")throw Error("超大 PNG 不是已核对的 v4 社区原图。");
+ const url=URL.createObjectURL(f);
+ try{
+  const img=new Image();img.src=url;await img.decode();if(img.naturalWidth!==w||img.naturalHeight!==h)throw Error("图片无法按头部尺寸解码。");
+  return {url,w,h,hash};
+ }catch(e){URL.revokeObjectURL(url);throw e;}
+}
+function useBase(b){
+ if(base)URL.revokeObjectURL(base.url);
+ base=b;camera=null;cal.clear();pending=false;setBox();wire();
+}
+function parseCal(s,b){
+ const a=JSON.parse(s);
+ if(a?.type!=="silktrail-screenshot-calibration"||a?.version!==1||!b?.hash||a.sha256!==b.hash||a.width!==b.w||a.height!==b.h)throw Error("校准文件与这张 PNG 的图像指纹不符。");
+ if(!Array.isArray(a.rooms)||a.rooms.length>1600)throw Error("校准表结构无效。");
+ const out=new Map();let bad=0;
+ for(const item of a.rooms){
+  if(!item||!readable(item.room)||!fit(item.points,b.w,b.h).verified||out.has(roomKey(item.room))){bad++;continue;}
+  out.set(roomKey(item.room),item.points.map(({x,y,u,v})=>({x,y,u,v})));
+ }
+ return {out,bad};
+}
+function save(){
+ if(!base?.hash){status("当前浏览器不能核验图像指纹，未导出。");return;}
+ const rooms=[...cal].filter(([,p])=>fit(p,base.w,base.h).verified).map(([room,points])=>({room,points}));
+ if(!rooms.length)return;
+ const obj={type:"silktrail-screenshot-calibration",version:1,gameVersion:"1.1.33404",sha256:base.hash,width:base.w,height:base.h,rooms};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"})),e=document.createElement("a");
+ e.href=url;e.download="丝迹-截图地图校准.json";e.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+async function example(){
+ const ticket=++imgSeq, logTicket=++logSeq;
+ const canvas=document.createElement("canvas");canvas.width=960;canvas.height=560;
+ const x=canvas.getContext("2d");x.fillStyle="#17282d";x.fillRect(0,0,960,560);
+ const scenes=[{id:"demo-a",ox:75,oy:470},{id:"demo-b",ox:520,oy:360}];
+ const ps=[[3,2],[10,2],[16,3],[28,8],[43,5],[55,4],[57,14],[52,22],[38,27],[31,29],[21,22],[12,14],[25,8],[37,18],[40,35],[20,34],[9,34]];
+ for(const scene of scenes){
+  const g=x.createLinearGradient(scene.ox,scene.oy-270,scene.ox+250,scene.oy);g.addColorStop(0,"#304d45");g.addColorStop(1,"#223538");
+  x.fillStyle=g;x.fillRect(scene.ox-10,scene.oy-255,370,275);
+  x.strokeStyle="#587365";x.lineWidth=2;x.strokeRect(scene.ox-10,scene.oy-255,370,275);
+  for(const [j,p] of ps.entries()){
+   const u=scene.ox+6*p[0],v=scene.oy-6*p[1];x.fillStyle=j%3===0?"#946d57":"#506c5c";x.fillRect(u-9,v+2,30,6);
+  }
+  x.fillStyle="#e3d5b7";x.font="16px system-ui";x.fillText(scene.id+" / SYNTHETIC",scene.ox,scene.oy+42);
+ }
+ const file=new File([await new Promise(done=>canvas.toBlob(done,"image/png"))],"synthetic.png",{type:"image/png"});
+ const bmp=await loadPng(file);if(ticket!==imgSeq||logTicket!==logSeq){URL.revokeObjectURL(bmp.url);return;}
+ const rows=[];let n=0,visit=0;
+ function push(kind,r,extra={}){rows.push({schema:1,run:"fixture",session:"one",slot:"演示",n:++n,utc:new Date(1750000000000+n*900).toISOString(),kind,room:r,id:kind==="point"?"hero":r,visit,...extra});}
+ for(const scene of scenes){
+  visit++;push("room",scene.id,{regionLabel:"合成房间"});
+  for(const [i,[x,y]] of ps.entries()){
+   if(i===8)push("gap",scene.id);
+   push("point",scene.id,{x,y,stroke:i>=8?2:1});
+  }
+ }
+ demo=true;setLogs(rows);useBase(bmp);
+ for(const scene of scenes)cal.set(scene.id,[0,4,15,13].map(i=>({x:ps[i][0],y:ps[i][1],u:scene.ox+6*ps[i][0],v:scene.oy-6*ps[i][1]})));
+ wire();status("合成示例：两间房各 4 对匹配，实线故意保留采样缺口。该图不是丝之歌地图。");
+}
+function init(){
+ $("run").onchange=setRun;$("visit").onchange=setVisit;$("point").onchange=()=>{pending=false;wire();};
+ $("all").onchange=drawMap;$("arm").onclick=armPoint;
+ $("undo").onclick=()=>dropPair(1);$("clear").onclick=()=>dropPair();$("saveCal").onclick=save;
+ $("zoomIn").onclick=()=>zoom(.7);$("zoomOut").onclick=()=>zoom(1/.7);$("reset").onclick=()=>{setBox();drawMap();};
+ $("demo").onclick=()=>example().catch(e=>status("示例载入失败："+e.message));
+ $("logs").onchange=async e=>{
+  const files=Array.from(e.target.files);e.target.value="";if(!files.length)return;
+  const ticket=++logSeq;
+  try{
+   if(files.reduce((t,f)=>t+f.size,0)>50*1024*1024)throw Error("日志总大小超过 50 MiB，请分批查看。");
+   const rows=[];let bad=0;
+   for(const f of files){const parsed=readRows(await f.text());for(const v of parsed.ok)rows.push(v);bad+=parsed.bad;}
+   if(logSeq!==ticket)return;
+   if(demo){demo=false;if(base)URL.revokeObjectURL(base.url);base=camera=null;cal.clear();}
+   setLogs(rows);
+   status("读取 "+rows.length+" 条合规记录"+(bad?"；跳过 "+bad+" 条损坏行":"")+"。仅已有坐标的记录可绘制。");
+  }catch(e){if(logSeq===ticket)status("未读取日志："+e.message);}
+ };
+ $("base").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  const ticket=++imgSeq;
+  try{
+   const b=await loadPng(f);
+   if(imgSeq!==ticket){URL.revokeObjectURL(b.url);return;}
+   if(demo){demo=false;setLogs([]);}useBase(b);status("PNG 已加载。本图尚无校准；可读取同一图片的校准文件或添加锚点。");
+  }catch(e){if(imgSeq===ticket)status("未载入底图："+e.message);}
+ };
+ $("cal").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";if(!file)return;
+  try{
+   if(file.size>1024*1024)throw Error("校准文件超过 1 MiB。");
+   const b=base,p=await file.text();if(b!==base)return;
+   const {out,bad}=parseCal(p,b);if(!out.size)throw Error("没有通过独立点校验的房间。");
+   for(const [k,p] of out)cal.set(k,p);
+   pending=false;wire();status("已载入 "+out.size+" 间匹配房间的校准"+(bad?"；拒绝 "+bad+" 项未验证数据":"")+"。");
+  }catch(e){status("未载入校准："+e.message);}
+ };
+ const m=$("map");
+ m.addEventListener("wheel",e=>{if(!base)return;e.preventDefault();const p=pixel(e);zoom(e.deltaY>0?1.13:1/1.13,p?.x,p?.y);},{passive:false});
+ m.addEventListener("pointerdown",e=>{
+  if(e.button!==0||!base)return;const a=m.getScreenCTM();if(!a)return;
+  drag={id:e.pointerId,px:e.clientX,py:e.clientY,c:{...camera},s:Math.hypot(a.a,a.b),active:false};
+  muteClick=false;
+ });
+ m.addEventListener("pointermove",e=>{
+  if(!drag||drag.id!==e.pointerId||!drag.s)return;
+  const dx=e.clientX-drag.px,dy=e.clientY-drag.py;
+  if(!drag.active&&Math.hypot(dx,dy)<7)return;
+  if(!drag.active){drag.active=true;muteClick=true;m.setPointerCapture(e.pointerId);}
+  setBox({...drag.c,x:drag.c.x-dx/drag.s,y:drag.c.y-dy/drag.s});
+ });
+ const end=e=>{if(drag?.id!==e.pointerId)return;drag=null;setTimeout(()=>muteClick=false,35);};
+ for(const n of ["pointerup","pointercancel","lostpointercapture"])m.addEventListener(n,end);
+ m.addEventListener("click",e=>{if(!pending||muteClick)return;const p=pixel(e);if(p)mapPair(p.x,p.y);});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&pending){pending=false;wire();}});
+ wire();
+}
+if(typeof module==="object"&&module.exports)module.exports={fit,project,canJoin,readRows,organize,pngInfo,parseCal};
+else init();
+
+</script></main></body></html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; img-src blob:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<title>丝迹 · 丝之歌足迹手记</title>
+<style>
+:root{color-scheme:dark;--paper:#122427;--pane:#193033;--line:#345151;--ink:#f0eee3;--muted:#b1c4bd;--rich:#f4d8a9;--mint:#92d8c5}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#254343 0,var(--paper) 52vw);color:var(--ink);font:15px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+header,main{max-width:1500px;padding:0 4vw;margin:auto}
+header{padding-top:32px;padding-bottom:8px}header>p{margin:4px 0 14px;color:var(--muted)}
+h1{font-size:clamp(32px,5vw,56px);font-weight:650;color:#f5dbc0;margin:0;letter-spacing:.07em}
+h2{font-size:20px;font-weight:650;margin:0}h3{font-size:15px;font-weight:650;margin:0}
+small,.eyebrow{color:var(--mint);font:12px system-ui;letter-spacing:.16em}
+a{color:var(--mint)}button,select,.file{border:1px solid #567873;background:#244144;color:#f5f5ea;border-radius:8px;padding:7px 11px;cursor:pointer;font:inherit}
+.file{background:#f0d6ae;color:#233934;font-weight:650;display:inline-block}.file.secondary{background:#244144;color:var(--ink);font-weight:500}
+.file input{font:12px system-ui;display:block;max-width:min(220px,65vw)}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px solid #ffe1a4;outline-offset:3px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}.muted{color:var(--muted)}
+.warn{color:#f7bf93}#notice,#packStatus{margin:5px 0}article{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(250px,1fr);gap:14px;margin:14px 0}
+.panel{background:var(--pane);border:1px solid var(--line);border-radius:13px;padding:14px;min-width:0}
+.atlases{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:8px;margin:10px 0}
+.atlases.solo{grid-template-columns:1fr}figure{margin:0;min-width:0;background:#122628;border:1px solid #345250;border-radius:10px;overflow:hidden}
+figure figcaption{padding:7px 9px;display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid #345250;font-size:13px}
+.map{display:block;width:100%;height:clamp(280px,41vw,560px);cursor:grab;touch-action:none}
+.map.panning{cursor:grabbing}.marker{cursor:pointer}.marker:focus-visible circle{stroke:white;stroke-width:3}
+#mini{display:block;width:100%;height:175px;background:#13282a;border-radius:8px}
+.legend{font-size:13px;display:flex;gap:10px;flex-wrap:wrap}.legend>span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mark,#a4dfcd);margin-right:5px;vertical-align:1px}.remark{font-size:13px;margin:5px 0 10px}
+.summary{color:var(--rich);margin:7px 0}.flow{max-height:720px;overflow:auto}
+ol{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:5px;padding:6px 2px;border-bottom:1px solid #304948}
+li button{border:0;background:none;text-align:left;padding:0;color:#f4e5c7;overflow-wrap:anywhere;inline-size:100%}
+li button[aria-disabled=true]{cursor:default}li button span{display:block}.sub{font:12px/1.5 system-ui,sans-serif;color:var(--muted)}
+time{font:12px/1.8 monospace;color:var(--muted)}.current{background:#314749}.metric{color:var(--rich)}#roomId{margin:3px 0;font:12px monospace;color:var(--muted);overflow-wrap:anywhere}
+footer{font-size:12px;color:var(--muted);margin:18px 0}
+@media(max-width:900px){article{grid-template-columns:1fr}.flow{max-height:450px}}
+@media(max-width:530px){.atlases{grid-template-columns:1fr}.map{height:330px}}
+</style>
+</head>
+<body>
+<header>
+<small>FLEASSISTANT &nbsp; / &nbsp; FIELD NOTES 02</small>
+<h1>丝迹 · 足迹手记</h1>
+<p>整局的探索、折返和重要时刻，在一张图和一条时间线上回看。</p>
+</header>
+<main>
+<div class="bar">
+<label class="file">导入足迹日志 <input id="files" type="file" multiple accept=".jsonl"></label>
+<button id="demo" type="button">查看示例</button>
+<label>周目 <select id="run" aria-label="周目"></select></label>
+<label class="file secondary">导入本地原版地图文件夹 <input id="pack" type="file" webkitdirectory directory multiple aria-describedby="packStatus"></label>
+<button id="dropPack" type="button" hidden>移除底图</button>
+</div>
+<p id="notice" class="muted" role="status">可一次导入多段 .jsonl。同一周目的各段会合并，记录开始前的探索不会补画。</p>
+<p id="packStatus" class="muted" role="status">当前为房间示意底图。可选用本机「原版地图-1.1.33404」，无须上传；原图可能剧透。</p>
+<article>
+<section class="panel">
+<div class="bar"><h2>全局足迹</h2><select id="layer" aria-label="地图图层"><option value="world">双层总览</option><option value="pharloom">纺络</option><option value="undersea">地下海</option></select><button id="reset" type="button">全图复位</button><label><input id="hops" type="checkbox" checked> 进房顺序</label></div>
+<div class="atlases" id="atlases">
+<figure id="fig-pharloom"><figcaption><strong>纺络</strong><span class="muted" id="count-pharloom"></span><span><button id="in-pharloom" type="button" aria-label="放大纺络">＋</button> <button id="out-pharloom" type="button" aria-label="缩小纺络">－</button></span></figcaption><svg class="map" id="map-pharloom" role="group" aria-label="纺络整图"></svg></figure>
+<figure id="fig-undersea"><figcaption><strong>地下海</strong><span class="muted" id="count-undersea"></span><span><button id="in-undersea" type="button" aria-label="放大地下海">＋</button> <button id="out-undersea" type="button" aria-label="缩小地下海">－</button></span></figcaption><svg class="map" id="map-undersea" role="group" aria-label="地下海整图"></svg></figure>
+</div>
+<div class="legend"><span style="--mark:#9addbf">观察起点</span><span style="--mark:#86becb">到访</span><span style="--mark:#ffe1a4">当前选中</span><span style="--mark:#efad7a">里程碑</span></div>
+<p class="remark muted" id="mapInfo"></p>
+<h2>单次进房 · 位置采样</h2><div class="bar"><button type="button" id="previous">上一访</button><button type="button" id="next">下一访</button><span id="roomName" class="metric"></span></div>
+<p id="roomId" hidden></p><svg id="mini" role="img" aria-label="本次房间的位置采样与记录点"></svg>
+<div class="remark muted">按相同观测段连接近邻采样；未记录的动作、过场和大跳位移不补线。小图不是碰撞地形。</div>
+</section>
+<section class="panel">
+<h2>时间手记</h2>
+<div class="bar">
+<select id="filter" aria-label="筛选记录"><option value="">全部</option><option value="room">房间</option><option value="milestone">里程碑</option><option value="reward">物品与进度</option><option value="area">区域到访</option><option value="boss">首领</option><option value="bench">长椅</option><option value="death">阵亡</option><option value="ending">结局</option></select>
+<label class="muted"><input id="ids" type="checkbox"> 显示内部 ID</label>
+</div>
+<p id="summary" class="summary"></p>
+<div class="flow"><ol id="list"></ol><button id="more" type="button" hidden>显示更多</button></div>
+</section>
+</article>
+<footer>数值房间投影：Fleassistant / <a href="https://github.com/betorzdev/pharloom-calculator" target="_blank" rel="noopener noreferrer">Pharloom Calculator</a>（参考版 1.1.33339；MIT 署名见附带许可）。原版底图使用本机素材，游戏画面归 Team Cherry 所有。足迹和底图只在本地处理，不会自动联网。</footer>
+</main>
+<script src="atlas.js"></script>
+<script src="names.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

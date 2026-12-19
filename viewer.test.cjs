@@ -1,0 +1,20 @@
+"use strict";
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),a=require("node:assert/strict");
+const c=vm.createContext({window:{},module:{exports:{}}});
+for(const f of ["atlas.js","names.js","viewer.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,f),"utf8"),c,{filename:f});
+const T=c.module.exports, root=__dirname;
+a.equal(c.window.TRAIL_ATLAS.flatMap(l=>l.rooms).length,3);
+a.ok(T.byRoom("demo_a")); a.equal(T.byRoom("tut_01"),null);
+let n=0;const row=(kind,id,x={})=>({...x,schema:1,n:++n,run:"SYNTHETIC",session:"demo",utc:new Date(1730000000000+1000*n).toISOString(),kind,id});
+const r=[row("room","demo_a",{room:"demo_a",visit:1}),row("point","hero",{room:"demo_a",visit:1,stroke:1,x:3,y:4}),row("gap","unknown"),row("point","hero",{room:"demo_a",visit:1,stroke:1,x:9,y:4}),row("room","demo_b",{room:"demo_b",visit:2}),row("room","not-in-a-catalogue",{room:"not-in-a-catalogue",visit:3})];
+const p=T.parse(r.map(x=>JSON.stringify(x)).join("\n")+"\n{bad");
+a.equal(p.bad,1);a.equal(T.order(p.good.concat(p.good)).length,6);
+const v=T.model(T.order(p.good));a.equal(v.length,3);a.ok(v[0].points[1]._break);a.equal(v[2].pt,null);
+for(const f of ["CommunityHD.html","CommunityHD-Calibrate.html", "打开足迹图.html"]){const h=fs.readFileSync(path.join(root,f),"utf8");
+ a.ok(h.includes("connect-src 'none'"));a.doesNotMatch(h,/data:image\/(?:png|jpeg);base64,/i);}
+const hd=fs.readFileSync(path.join(root,"CommunityHD.html"),"utf8");
+const data=k=>JSON.parse(new RegExp('<script[^>]*id="'+k+'"[^>]*>([\\s\\S]*?)<\\/script>').exec(hd)[1]);
+a.equal(Object.keys(data("payload").matches).length,0);a.equal(Object.keys(data("payload").nativeSizes).length,0);
+a.ok(Object.values(data("routeGeometry")).every(l=>l.rooms.length===0&&l.refs.length===0));
+a.ok(hd.includes("const knownDirections=new Map();"));
+console.log("PASS public source: synthetic-only fixture, typed gap, unknown room stays unprojected, empty private datasets, offline CSP");

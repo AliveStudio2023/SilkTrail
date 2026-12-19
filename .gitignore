@@ -1,0 +1,25 @@
+# Workspaces, executable builds and local test results
+.vs/
+obj/
+bin/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.tmp
+*.log
+# Personal recordings, game files, and optional local assets
+*.jsonl
+*.sav
+*.pck
+*.png
+*.webp
+*.jpg
+*.jpeg
+*.mp4
+*.svg
+*.json
+community-hd-tiles-v4*/
+OriginalMaps/
+MapCache/
+recordings/
