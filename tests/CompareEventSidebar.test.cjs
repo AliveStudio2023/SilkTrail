@@ -1,0 +1,14 @@
+'use strict';
+const fs=require('node:fs'),A=require('node:assert/strict'),vm=require('node:vm'),path=require('node:path');
+const s=fs.readFileSync(path.resolve(process.argv[2]||path.join(__dirname,'..','CommunityHD.html')),'utf8');
+const fn=s.slice(s.indexOf('function compareEventSidebarLabel('),s.indexOf('function compareEventSidebarChoose('));
+const lab=vm.runInNewContext(fn+'\ncompareEventSidebarLabel');
+A.equal(lab('库存净增 · 腐朽的念珠串','item'),'库存净增 · 腐朽的念珠串');
+A.equal(lab('C:\\Private\\secret.jsonl','item'),'物品记录');A.equal(lab('Secret_Run_ID','boss'),'首领记录');A.equal(lab('/home/record.jsonl','bench'),'长椅记录');
+A.equal(lab('<img>','item'),'物品记录');A.equal(lab('a\nb\rc','item'),'a b c');
+for(const k of ['compareEventPanel','compareEventRoutes','compareEventList','compareEventVisits','checklistOpen','guideDraftOpen','routeGuide'])A.equal((s.match(new RegExp('id="'+k+'"','g'))||[]).length,1,k);
+const pick=s.slice(s.indexOf('function compareEventSidebarChoose('),s.indexOf('function compareEventSidebarRoutes('));
+A.doesNotMatch(pick,/compareWanted|compareOn/);A.match(pick,/compareChronology\(\).ordered/);A.match(pick,/switchRun\(\)/);
+A.match(s,/const compareEventSidebarSize=12,compareEventSidebarDirect=8/);
+A.match(s,/route-rank/);A.match(s,/compareEventAction\(row,r\)/);A.match(s,/仅确认房间，不是准确位置/);
+console.log('PASS route sidebar: stable existing compare selection, bounded display/paging, raw label rejection and conservative statuses.');

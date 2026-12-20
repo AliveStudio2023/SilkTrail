@@ -1,0 +1,24 @@
+const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),vm=require("node:vm");
+const s=fs.readFileSync(path.join(__dirname,"../CommunityHD.html"),"utf8");
+const start=s.indexOf("function guideDraftNativeInfo("),stop=s.indexOf("function guideDraftBaseState",start);
+assert(start>=0&&stop>start);
+const m=vm.createContext({O:{Pharloom:{w:100,h:90},Undersea:{w:50,h:60}},routePng:new Map([["Pharloom","blob:verified-one"],["Undersea","blob:verified-two"]])});
+vm.runInContext(s.slice(start,stop),m);
+function probe(patch,layer,phase,crop){return vm.runInContext("guideDraftNativeInfo(st)",Object.assign(m,{st:{run:{patch},layer,phase:{layer:phase},crop}}));}
+const box={x:2.5,y:9.125,w:34.75,h:45.875};
+const valid=probe("1.1.33404","Pharloom","Pharloom",box);
+assert.equal(valid.url,"blob:verified-one");assert.equal(valid.crop.x,2.5);
+assert.equal(probe("1.1.33404","Undersea","Undersea",box).url,"blob:verified-two");
+assert.equal(probe("1.1.33404","Undersea","Pharloom",box),null);
+assert.equal(probe("1.1.33339","Undersea","Undersea",box),null);
+assert.equal(probe("1.1.33404","Undersea","Undersea",{...box,w:50}),null);
+assert.equal(probe("1.1.33404","Pharloom","Pharloom",{...box,y:-1}),null);
+assert.equal(probe("1.1.33404","Undersea","Undersea",null),null);
+m.routePng.set("Undersea","http://example.test/image");
+assert.equal(probe("1.1.33404","Undersea","Undersea",box),null);
+assert.match(s,/guideDraftExportPng"\).onclick=\(\)=>guidePngExport\(false\)/);
+assert.match(s,/guideDraftExportLocalPng"\).onclick=\(\)=>guidePngExport\(true\)/);
+assert.match(s,/drawImage\(localArt,crop\.x,crop\.y,crop\.w,crop\.h,left,top,crop\.w\*scale,crop\.h\*scale\)/);
+assert.match(s,/guideDraftState=\{[^\n]+baseStyle:"schematic"/);
+assert.match(s,/仅限本地使用/);
+console.log("Verified native image eligibility and exact crop fingerprint; local-art export is separate from the standard PNG path.");

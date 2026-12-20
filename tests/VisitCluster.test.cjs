@@ -1,0 +1,14 @@
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),a=require('node:assert/strict');
+const s=fs.readFileSync(path.join(__dirname,'../CommunityHD.html'),'utf8');
+const fn=s.slice(s.indexOf('function groupRouteVisits('),s.indexOf('function closeVisitCluster('));
+const group=vm.runInNewContext(fn+';groupRouteVisits');
+const item=(n,id,x,y,hasPoint=true)=>[{n,id},{head:{x,y},hasPoint}];
+const inputs=Array.from({length:150},(_,n)=>item(n+1,'Tut_01',2,3));
+inputs.push(item(151,'tut_01',2+.0000001,3),item(152,'TuT_01',2,3,false),item(153,'Elsewhere',2,3));
+const bins=[...group(inputs,'pharloom').values()];
+a.deepEqual(bins.map(x=>x.pairs.length),[150,1,1,1]);
+a.equal(bins[0].head,inputs[0][1].head);
+a.equal(bins[0].pairs.at(-1)[0].n,150);
+a.ok([...group(inputs,'undersea').keys()].every(x=>!group(inputs,'pharloom').has(x)));
+a.equal(inputs.length,153);
+console.log('VisitCluster: 150 exact measured visits grouped; slight displacement, room-only, other room/layer stay separate; input intact.');

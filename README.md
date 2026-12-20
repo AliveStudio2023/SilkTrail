@@ -1,20 +1,23 @@
-# SilkTrail · 丝迹
+# SilkTrail · 丝迹 v0.2.45（公开源码版）
 
-SilkTrail is an experimental offline trail recorder and viewer for the Windows Steam build of *Hollow Knight: Silksong* 1.1.33404. It samples visited rooms, positions when readable, and selected inventory or milestone changes. It starts only after you click Start. It does not modify the game or saves, does not inject code, and does not start the game. It refuses unverified versions; an observation gap is not a route. It cannot reconstruct play before recording or prove every pickup or fight.
+面向 Windows Steam《空洞骑士：丝之歌》1.1.33404 的只读足迹工具。这个源码版保留录制器、窗口、足迹导入、叠加、按记录编号的物品／长椅／首领里程碑、路线清单、攻略草稿／PNG／ZIP、校准助手和独立视频攻略 JSON 查看器。与本机含数据版本不一样：只收录可公开代码和虚构演示，不附 EXE、真实游戏地图、角色图标、社区瓦片、房间尺寸/机关坐标库、攻略实录或个人资料。
 
-## Build and launch (Windows x64)
+## 下载源码后在 Windows x64 构建
 
-1. Open PowerShell in this directory and run `powershell -NoProfile -File .\build.ps1`. The script builds the authored x64 application with the built-in Windows .NET Framework 4.x compiler. No official game file is needed to compile.
-2. Start `SilkTrail-local-build.exe` from this folder so the source viewers stay alongside it. For Steam's conventional install location, the exact executable and runtime fingerprints are checked automatically. For a custom installation, set `$env:SILKTRAIL_GAME_DIR = 'D:\Games\SteamLibrary\steamapps\common\Hollow Knight Silksong'` to your own game directory and start `.\SilkTrail-local-build.exe` in that same PowerShell session. Do not use administrator privileges for this tool. If access is denied or the game version doesn't match, stop.
-3. The app writes its own JSONL records under `%LOCALAPPDATA%\SilkTrail\standalone`. View a recording by explicitly selecting its file in the offline viewer. Starting mid-game only records from that point. The scene-local viewer works without maps; the small bundled route geometry/labels in the regular viewer are explicitly synthetic demonstration data, not a map or your run.
-4. For optional HD use, select your own copy of the supported local map or cache. A valid background is not proof of alignment. This source edition includes no built-in room calibration or geometry/point catalogue. Import a log with a supported native room-dimension witness, then use the manual calibration companion and choose its local profile to show the corresponding HD samples. Without suitable evidence it stays room-local. Offline file handlers never download map assets for you.
+1. 在此文件夹运行 `powershell -NoProfile -File .\build.ps1`，然后启动同目录的 `SilkTrail-local-build.exe`。使用 Windows .NET Framework 4.x 自带编译器，无需联网、下载依赖、读取游戏文件或提权来构建。也可直接在 Chrome 或 Edge 打开 `CommunityHD.html` 离线查看已有日志。
+2. 可用 `node .\fixtures\make-demo.cjs "$env:TEMP\SilkTrail-Demo"` 生成两份可明确识别的虚构日志和一份示例攻略 JSON。打开「选择足迹」，同时选两份 JSONL，查看对比列表；「更多设置」可打开视频攻略并导入示例 JSON。
+3. 实际录制必须由用户明确点击「开始记录」。工具不主动启动游戏，不注入、不写游戏内存或存档；只支持已核验的 1.1.33404 文件指纹。标准 Steam 路径之外，先设置 `$env:SILKTRAIL_GAME_DIR = 'D:\Games\Hollow Knight Silksong'` 为你自己的有效游戏文件夹，再在同一 PowerShell 中运行 EXE。无法核验时不会读取。不保证所有行为都被采样捕获，不能补录此前的游戏过程，房间/时间线不等于精确事件位置。
+4. 日志保存在 `%LOCALAPPDATA%\SilkTrail\standalone`。普通网页只读你手动选的本地文件或明确授权的目录。「打开最近足迹」是可选按钮：仅该次打开使用本机回环地址与一次性令牌，不向外发送日志。不要公开你的个人日志、草稿、截图或握手信息。
 
-## Data you supply
+## 自有地图与兼容边界
 
-Do not commit your traces, saves, map images or caches. This source snapshot intentionally excludes the Team Cherry map art, the RainingChain/IdoManti map and point dataset, private room projection data/calibration, and any personal files. Obtain optional local assets from their rights holders or your authorized installed game; nothing in this repository grants redistribution rights over those materials. Standard fingerprints, supported build numbers and the file schema are not asset payloads.
+- 正常凭日志可看房间内轨迹、时间线、对比清单和攻略草稿；无真实房间定位库时不会强行把路线投影到原版轮廓或高清图片上。仓库中三间演示房纯属虚构。它们的示意轨迹不会叠加到游戏原版底图。
+- 若你已合法获得作者允许使用的匹配版社区 PNG、缓存或独立参考点数据，高清图的本地选择器支持验证后浏览。`CommunityHD-Calibrate.html` 仍可独立制作校准文件，但这个公开版移除了真实房间的尺寸和定位库，因此即使提供真底图和校准文件，也不会投影真实房间足迹。可核验的原版轮廓只用作预览。不随源码提供地图获取或重分发权限。
+- 视频攻略页只解析手选 JSON，支持查看时间和缩放；这里不分发原版画面、第三方视频、真实路线坐标或预置攻略。不把攻略参考当成游戏实录。
+- 已核验的 Boss 胜利、长椅状态与库存净增分开描述。看到「库存净增」不代表观察到拾取动作；只知道房间的节点不是物品、首领或长椅的精确坐标。地图编号和状态不会补猜。
 
-## Notices and limitations
+## 检查与许可
 
-Silksong belongs to Team Cherry. Optional community map art belongs to its respective authors. Adapted ASR and autosplitter source attributions and MIT terms are preserved in the included notices. No new project-wide license is declared for the original SilkTrail source in this snapshot. This source edition is not the same as a local, data-bearing build, and only source-era synthetic/viewer QA is claimed. No guarantee of compatibility with other platforms, game updates or another player's build.
+运行 `powershell -NoProfile -File .\test.ps1`（Windows + Node.js 22 或更新）执行纯文本、合成样本和本地编译测试。它不启动真实游戏、不读取个人存档，也不需要私有地图。检查文件身份见 `SOURCE-SHA256SUMS.txt`。
 
-Quick checks: the included `viewer.test.cjs` runs with Node.js. The test folder contains synthetic state/geometry only.
+游戏与素材归各自权利人所有。ASR、autosplitter 和上游代码已有 MIT 归属与许可见仓库的三个通知；标题为 Lever 的 Lorc 独立图标依 CC BY 3.0 发布，来源与应用方式见 `THIRD-PARTY-LEVER.txt`。这些许可不授予第三方地图、数据、画面或其他素材的再分发权。本版本沿用旧公共仓库的政策，未新声明覆盖整体 SilkTrail 原创代码的通用开源许可。

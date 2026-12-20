@@ -1,0 +1,22 @@
+
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const html=fs.readFileSync(require("node:path").join(__dirname,"..","CommunityHD.html"),"utf8");
+const src=html.match(/const photoFileMax=[\s\S]+?(?=\nconst guidePhotoLedger)/)?.[0];assert.ok(src);
+const verify=vm.runInThisContext("(()=>{"+src+";return guidePhotoVerify;})()");
+const pngCrc=d=>{let x=0xffffffff;for(const b of d){x^=b;for(let j=0;j<8;j++)x=(x>>>1)^((x&1)?0xedb88320:0);}return (x^0xffffffff)>>>0;};
+const pngChunk=(name,data)=>{let h=Buffer.alloc(8),z=Buffer.alloc(4);h.writeUInt32BE(data.length);h.write(name,4,"ascii");z.writeUInt32BE(pngCrc(Buffer.concat([h.subarray(4),data])));return Buffer.concat([h,data,z]);};
+const pngHead=Buffer.alloc(13);pngHead.writeUInt32BE(1);pngHead.writeUInt32BE(1,4);pngHead[8]=8;pngHead[9]=6;
+const PNG=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk("IHDR",pngHead),pngChunk("IDAT",require("node:zlib").deflateSync(Buffer.from([0,18,63,22,255]))),pngChunk("IEND",Buffer.alloc(0))]);
+const chunk=(name,p=Buffer.alloc(0))=>{const o=Buffer.alloc(p.length+12);o.writeUInt32BE(p.length);o.write(name,4,"ascii");p.copy(o,8);return o;};
+assert.deepEqual(verify(PNG,"image/png"),{format:"image/png",w:1,h:1});
+assert.throws(()=>verify(PNG,"image/jpeg"),/格式不符/);
+assert.throws(()=>verify(Buffer.concat([PNG,Buffer.from("extra")])),/额外内容/);
+assert.throws(()=>verify(Buffer.concat([PNG.subarray(0,33),chunk("acTL"),PNG.subarray(33)])),/动图/);
+const huge=Buffer.from(PNG);huge.writeUInt32BE(5000,16);assert.throws(()=>verify(huge),/4096/);
+const bare=Buffer.from([255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,218,0,8,1,1,0,0,63,0,17,255,0,17,255,217]);
+assert.deepEqual(verify(bare,"image/jpeg"),{format:"image/jpeg",w:1,h:1});
+const multi=Buffer.concat([bare.subarray(0,2),Buffer.from([255,226,0,6,77,80,70,0]),bare.subarray(2)]);
+assert.throws(()=>verify(multi),/多张/);
+assert.throws(()=>verify(Buffer.concat([bare,bare])),/额外内容/);
+assert.throws(()=>verify(bare.subarray(0,-2)),/完整结尾/);
+console.log("Guide Photo header: static type and dimension bounds, APNG/multiple JPEG tails and invalid MIME rejected");

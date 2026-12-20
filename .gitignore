@@ -23,3 +23,16 @@ community-hd-tiles-v4*/
 OriginalMaps/
 MapCache/
 recordings/
+
+# Keep generated private overlays, test material and optional local packs out of Git.
+CommunityHD-LocalOriginal-*.html
+HDDetailCache-v4/
+LocalGamePoiIcons/
+原版地图-*/
+社区高清地图-*/
+silktrail-demo-output/
+*.silktrail-guide.json
+*.pck
+*.7z
+*.mp4
+*.jpeg

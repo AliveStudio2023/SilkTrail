@@ -1,0 +1,23 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),A=require('node:assert/strict'),vm=require('node:vm');
+const h=fs.readFileSync(path.resolve(process.argv[2]||path.join(__dirname,'..','CommunityHD.html')),'utf8');
+const gate=h.match(/function compareEventOverlayEnabled\(\)\{[^{}]+\}/)?.[0];A.ok(gate,'shared A map and sidebar gate present');
+const src=h.slice(h.indexOf('let compareLegacyWasActive='),h.indexOf('function compareEventSidebarRefresh('));
+const els={legacyCriticalDetails:{open:true},legacyCriticalSummary:{hidden:true},legacyCriticalHint:{hidden:true},compareEventVisits:{open:true},compareEventVisitsSummary:{hidden:true}};
+const q=vm.createContext({$:id=>els[id],compareOn:false,runs:[{},{}],compareWanted:new Set(),privacyView:{enabled:false}});vm.runInContext(gate+'\n'+src,q);
+const draw=()=>vm.runInContext('compareLegacyTimelineSync(compareEventOverlayEnabled())',q),state=()=>[els.legacyCriticalDetails.open,els.legacyCriticalSummary.hidden,els.legacyCriticalHint.hidden],visits=()=>[els.compareEventVisits.open,els.compareEventVisitsSummary.hidden];
+draw();A.deepEqual(state(),[true,true,true]);A.deepEqual(visits(),[true,true]);
+q.compareOn=true;draw();A.deepEqual(state(),[false,false,false]);A.deepEqual(visits(),[true,false]); // active with no checked routes.
+els.legacyCriticalDetails.open=true;els.compareEventVisits.open=false;draw();A.deepEqual(state(),[true,false,false]);A.deepEqual(visits(),[false,false]);
+q.privacyView.enabled=true;draw();A.deepEqual(state(),[true,true,true]);
+q.privacyView.enabled=false;draw();A.deepEqual(state(),[true,false,false]);A.deepEqual(visits(),[false,false]);
+els.legacyCriticalDetails.open=false;draw();A.deepEqual(state(),[false,false,false]);
+q.compareOn=false;draw();A.deepEqual(state(),[true,true,true]);A.deepEqual(visits(),[true,true]);
+q.compareOn=true;draw();A.deepEqual(state(),[false,false,false]);A.deepEqual(visits(),[false,false]);
+q.runs=[{}];draw();A.deepEqual(state(),[true,true,true]);A.deepEqual(visits(),[true,true]);
+for(const id of ["criticalTimeline","criticalEvents","criticalMore","legacyCriticalDetails","legacyCriticalSummary","legacyCriticalHint","compareEventVisitsSummary"])A.equal((h.match(new RegExp('id="'+id+'"',"g"))||[]).length,1);
+A.match(h,/<details id="legacyCriticalDetails" open><summary id="legacyCriticalSummary"[^>]+hidden>/);
+A.match(h,/function compareEventSidebarRefresh\(\)\{\s*if\(!simpleMounted\)return;/);
+A.match(h,/const enabled=compareEventOverlayEnabled\(\);[\s\S]*ui.hidden=!enabled;compareLegacyTimelineSync\(enabled\);/);
+A.doesNotMatch(src,/compareWanted|localStorage|route\(\)|renderCriticalTimeline|select\(/);
+console.log("PASS shared comparison gate, R4 legacy and ordinary visit restore, preserved disclosure/privacy");

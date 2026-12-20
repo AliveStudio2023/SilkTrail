@@ -69,7 +69,7 @@ internal sealed class ProcessRead : IDisposable {
     if(!Match(exe,"8ccda7d9009d457f8f62fbe77a7853b82d8f2ea499c0ae84218ebf8ecaa69f8d")||
        !Match(Path.Combine(root,@"Hollow Knight Silksong_Data\Managed\Assembly-CSharp.dll"),"fa5ed2cdba017d457c745a4181eaf6573165eaf6a2b1d4ba2c80f6f9318a13d4")||
        !Match(mono,"c9c3d552f0e2abaa19d7233e9595290ae10812642a13486a94bcf3d8f7a6e365")){
-       status="游戏或运行库版本不同，已停止；此源代码版只支持已知 Windows Steam 1.1.33404";return null;}
+       status="游戏或运行库版本不同，已停止；本版仅适配本机 1.1.33404";return null;}
     IntPtr snap=CreateToolhelp32Snapshot(0x8,id);
     if(snap==new IntPtr(-1)){status="等待 Mono 模块加载";return null;}
     long a=0;

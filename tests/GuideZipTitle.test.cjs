@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),a=require('node:assert/strict'),vm=require('node:vm');
+const h=fs.readFileSync(path.resolve(process.argv[2]||path.join(__dirname,'..','CommunityHD.html')),'utf8');
+const s=h.slice(h.indexOf('function guideDraftDefault('),h.indexOf('function guideDraftSelectChapter('));
+const fallback=vm.runInNewContext(s+'\n(guideDraftDefault)',{guideDraftState:{phase:{index:88,layer:'pharloom',area:'NEVER PICK ACTIVE'}}});
+a.equal(fallback({index:1,layer:'pharloom',area:'苔藓洞穴'}),'01 · 苔藓洞穴路线');
+a.equal(fallback({index:2,layer:null,area:'do not show'}),'02 · 仅时间线');
+a.equal(fallback({index:3,layer:'pharloom',area:'髓骨洞窟'}),'03 · 髓骨洞窟路线');
+a.equal(fallback(null),'丝迹路线攻略');
+a.doesNotMatch(s,/guideDraftState/, 'Default title must never read the selected chapter');
+const build=h.slice(h.indexOf('function guidePngPageFrom('),h.indexOf('let guidePngBusy=false'));
+a.match(build,/title:st\.book\?\.title\|\|guideDraftDefault\(st\.phase\)/);
+a.match(h,/const page=\{\.\.\.guidePngPageFrom\(x\.model\),chapterNumber:x\.ordinal\}/);
+a.match(h,/zippedOrdinal\?"  ·  第 "\+zippedOrdinal\+" 章"/);
+a.match(h,/guidePngRender\(ctx,page,null,false\)/);
+console.log('PASS ST-GUIDE-ZIP-TITLE-01: explicit source phase, preserved author titles and archive-only per-page ordinal; portable painter unchanged.');

@@ -35,37 +35,49 @@ static class Program {
 }
 sealed class RecorderWindow:Form{
  Label state,desc,mapHint;Button start,hdView,cacheBuild;volatile bool cacheCancel,cacheWorking;bool closeWhenReady; readonly string home,logHome; readonly Action<string> launch,copy;
- Thread worker;volatile bool stop;bool active;
+ Thread worker;volatile bool stop;bool active; Button recentView; RecentTrailRelay recentRelay;
  public RecorderWindow():this(AppDomain.CurrentDomain.BaseDirectory,null){}
  internal RecorderWindow(string baseFolder,Action<string> launchOverride):this(baseFolder,launchOverride,Program.LogDir,null){}
  internal RecorderWindow(string baseFolder,Action<string> launchOverride,string logFolder,Action<string> copyOverride){
    home=baseFolder;logHome=logFolder;copy=copyOverride??(p=>Clipboard.SetText(p));launch=launchOverride??(target=>Process.Start(CommunityMapLauncher.StartInfo(target)));
-   Text="丝迹 · 丝之歌足迹手记 · v0.1.7";ClientSize=new Size(730,371);MinimumSize=new Size(733,405);StartPosition=FormStartPosition.CenterScreen;
+   Text="丝迹 · 丝之歌足迹手记 · v0.2.45 · 公开源码版";ClientSize=new Size(730,394);MinimumSize=new Size(733,427);StartPosition=FormStartPosition.CenterScreen;
    BackColor=Color.FromArgb(22,43,46);ForeColor=Color.FromArgb(240,237,218);Font=new Font("Microsoft YaHei UI",10);
    var heading=new Label{Text="丝迹  /  足迹手记",Font=new Font("Microsoft YaHei UI",22),AutoSize=true,Location=new Point(26,23),ForeColor=Color.FromArgb(246,219,178)};
    state=new Label{Text="未开始。按下「开始记录」后才检查游戏。",Location=new Point(31,87),AutoSize=true};
    desc=new Label{Text="只读观察本机 1.1.33404 游戏进程，不改游戏或存档。\r\n首次读取只作基线；漏采的路段或拾取不会补造。",Location=new Point(31,133),AutoSize=true};
    start=new Button{Text="开始记录",Bounds=new Rectangle(30,229,127,42)};
-   var view=new Button{Text="打开足迹图",Bounds=new Rectangle(174,229,151,42)};
-   hdView=new Button{Name="communityHd",Text="路线图 / 高清底图",Bounds=new Rectangle(343,229,202,42)};
-   var logs=new Button{Text="打开日志目录",Bounds=new Rectangle(562,229,149,42)};
-   var copyHd=new Button{Text="复制高清原图路径",Bounds=new Rectangle(30,285,148,33)};
+   recentView=new Button{Name="openLatestTrail",Text="打开最近足迹",AccessibleName="打开最近足迹",Bounds=new Rectangle(30,182,182,37)};
+   var view=new Button{Name="manualViewer",Text="普通足迹图（手动导入）",Bounds=new Rectangle(385,229,174,42)};
+   hdView=new Button{Name="communityHd",Text="打开地图与足迹",Bounds=new Rectangle(174,229,192,42)};
+   var logs=new Button{Text="打开日志目录",Bounds=new Rectangle(576,229,135,42)};
+   var copyHd=new Button{Text="复制高清原图路径",Bounds=new Rectangle(30,332,169,33)};
+   var logFolderPath=new Button{Name="copyTrailFolder",Text="复制足迹文件夹",Bounds=new Rectangle(30,285,148,33)};
    var copyTrail=new Button{Name="copyLatestTrail",Text="复制最近足迹路径",Bounds=new Rectangle(190,285,164,33)};
    cacheBuild=new Button{Name="buildFastCache",Text="生成轻量底图",Bounds=new Rectangle(366,285,148,33)};
    var cachePath=new Button{Name="copyFastCache",Text="复制轻量图目录",Bounds=new Rectangle(526,285,152,33)};
-   mapHint=new Label{Location=new Point(30,333),Width=674,Height=35,Text="两种地图同一入口。日志在网页手动选择；旧轻量图可继续使用。"};
-   foreach(var b in new []{start,view,hdView,logs,copyHd,copyTrail,cacheBuild,cachePath}){b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(42,73,72);}
+   mapHint=new Label{Name="mapHint",Location=new Point(217,327),Width=487,Height=55,Text="地图页点「选择足迹」查看房内轨迹、时间线和里程碑。此源码版不含实际底图和房间坐标库。"};
+   foreach(var b in new []{start,view,hdView,recentView,logs,copyHd,copyTrail,cacheBuild,cachePath,logFolderPath}){b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(42,73,72);}
+   hdView.BackColor=Color.FromArgb(71,105,89);hdView.Font=new Font(Font,FontStyle.Bold);
    start.Click+=(o,e)=>{if(active){stop=true;start.Enabled=false;state.Text="正在停止…";return;} Begin();};
    view.Click+=(o,e)=>Open(Path.Combine(home,"打开足迹图.html"));
    hdView.Click+=(o,e)=>OpenCommunityMap();
+   recentView.BackColor=Color.FromArgb(71,105,89);recentView.Font=new Font(Font,FontStyle.Bold);
+   recentView.Click+=(o,e)=>OpenRecentTrail();
    copyHd.Click+=(o,e)=>{string p=CommunityMapLauncher.KnownMap(home);if(!File.Exists(p)){mapHint.Text="未找到相邻的原图。可在网页手动选择本机 PNG。";return;}try{copy(p);mapHint.Text="路径已复制。去网页打开 PNG 选择框，把路径粘贴到文件名。";}catch{mapHint.Text="暂时无法写入剪贴板。请使用网页的 PNG 选择框。";}};
    copyTrail.Click+=(o,e)=>CopyLatestTrail();
+   logFolderPath.Click+=(o,e)=>CopyTrailFolder();
    cacheBuild.Click+=(o,e)=>PrepareFastCache();
    cachePath.Click+=(o,e)=>{var cache=CommunityMapLauncher.CacheHome(home);if(cache==null){mapHint.Text="请先生成轻量图。未改变剪贴板。";return;}try{copy(CommunityTileCache.At(cache));mapHint.Text="已复制轻量图目录。去网页点「选择高清缓存并校验」，选这个文件夹。";}catch{mapHint.Text="无法写入剪贴板，请手动选择轻量图缓存目录。";}};
    logs.Click+=(o,e)=>{if(Directory.Exists(logHome))Open(logHome);else MessageBox.Show("尚未生成可验证的日志。");};
-   Controls.AddRange(new Control[]{heading,state,desc,start,view,hdView,logs,copyHd,copyTrail,cacheBuild,cachePath,mapHint});FormClosing+=(o,e)=>{stop=true;cacheCancel=true;if(cacheWorking){e.Cancel=true;closeWhenReady=true;mapHint.Text="正在安全取消准备…";}};
+   Controls.AddRange(new Control[]{heading,state,desc,recentView,start,view,hdView,logs,copyHd,copyTrail,cacheBuild,cachePath,logFolderPath,mapHint});FormClosing+=(o,e)=>{if(recentRelay!=null)recentRelay.Dispose();stop=true;cacheCancel=true;if(cacheWorking){e.Cancel=true;closeWhenReady=true;mapHint.Text="正在安全取消准备…";}};
  }
  void Open(string path){try{launch(path);}catch{MessageBox.Show("没有找到该文件或目录。");}}
+ void CopyTrailFolder(){
+   try{
+      if(LatestTrailPath.CopyFolder(logHome,copy))mapHint.Text="足迹文件夹路径已复制。可粘贴到网页目录选择框的地址栏。";
+      else mapHint.Text="足迹文件夹尚未创建或不可用。没有改变剪贴板。";
+   }catch{mapHint.Text="暂时无法复制文件夹路径，请在网页手动选择。";}
+ }
  void CopyLatestTrail(){
    try{if(LatestTrailPath.TryCopy(logHome,DateTime.UtcNow,copy))mapHint.Text="已复制最近足迹的路径。到高清图的日志选择框，在文件名栏粘贴。";
      else mapHint.Text="还没有可选的足迹，或日志目录目前不可读。没有改变剪贴板。";
@@ -89,6 +101,36 @@ sealed class RecorderWindow:Form{
     try{BeginInvoke(new Action(()=>{mapHint.Text=msg;if(finished){cacheBuild.Enabled=true;if(closeWhenReady)Close();}}));}catch(InvalidOperationException){}
  }
 
+ void OpenRecentTrail(){
+   recentView.Enabled=false;mapHint.Text="正在本机查找一份最近的足迹…";
+   ThreadPool.QueueUserWorkItem(_=>{
+      string answer=null,url=null;byte[] data=null;RecentTrailRelay transfer=null;
+      try{
+         var utc=DateTime.UtcNow;var picked=LatestTrailPath.Pick(logHome,utc);
+         if(picked==null)answer="还没有可打开的最近足迹。点「打开地图与足迹」可以手动选择 JSONL。";
+         else {
+            data=LatestTrailPath.ReadSelected(logHome,picked,utc);
+            if(data==null)answer="最近足迹暂时打不开（文件忙、损坏或超过 50 MiB）。请稍等重试，或进入地图手动选择。";
+            else {
+               var prep=CommunityMapLauncher.PrepareRecent(home);answer=prep.Message;
+               if(prep.Url!=null){transfer=new RecentTrailRelay(data);data=null;url=prep.Url+transfer.Fragment;}
+            }
+         }
+      }catch{answer="无法打开最近足迹。请点「打开地图与足迹」手动选择。";}
+      finally{if(data!=null)Array.Clear(data,0,data.Length);}
+      if(IsDisposed||!IsHandleCreated){if(transfer!=null)transfer.Dispose();return;}
+      try{BeginInvoke(new Action(()=>{
+         if(IsDisposed){if(transfer!=null)transfer.Dispose();return;}
+         recentView.Enabled=true;mapHint.Text=answer;
+         if(url==null){if(transfer!=null)transfer.Dispose();return;}
+         if(recentRelay!=null)recentRelay.Dispose();recentRelay=transfer;
+         try{launch(url);}catch{
+            recentRelay.Dispose();recentRelay=null;
+            mapHint.Text="浏览器没能打开最近足迹。请点「打开地图与足迹」手动导入。";
+         }
+      }));}catch(InvalidOperationException){if(transfer!=null)transfer.Dispose();}
+   });
+ }
  void OpenCommunityMap(){
    hdView.Enabled=false;mapHint.Text="正在打开路线图和高清底图…";
    ThreadPool.QueueUserWorkItem(_=>{CommunityMapPlan p;try{p=CommunityMapLauncher.Prepare(home);}catch{p=new CommunityMapPlan(null,"无法打开高清图，请检查解压目录。",false);}

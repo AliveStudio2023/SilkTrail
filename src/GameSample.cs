@@ -6,6 +6,7 @@ namespace SilkTrailLive {
 internal sealed class Sample {
  public int Slot,State,Ending;public long RoomNativeIdentity;public float? NativeWidth,NativeHeight;public string RawRoom;public DoorTicket PendingDoor,CompletedDoor;public bool ItemsFull,ToolsFull;public long RunObject;public float Time;public string Room;public float? X,Y;public string Region;public bool? Bench,Dead;public int Permadeath=-1;public bool CorpseKnown;public string CorpseToken;
  public readonly Dictionary<string,bool> Boss=new Dictionary<string,bool>();
+ public readonly Dictionary<string,bool> VerifiedProgress=new Dictionary<string,bool>(StringComparer.Ordinal);
  public readonly Dictionary<string,int> Inventory=new Dictionary<string,int>();
 }
 internal sealed class GameSample {
@@ -37,7 +38,7 @@ internal sealed class GameSample {
    }
    if(manager==0||player==0)throw new IOException("游戏对象尚未就绪");
    gm=Fields(manager,t=>t=="_instance"||t=="playerData"||t=="profileID"||t=="sceneName"||t=="hasFinishedEnteringScene"||t=="<GameState>k__BackingField"||t=="<IsInSceneTransition>k__BackingField"||t=="gameCams"||t=="sceneWidth"||t=="sceneHeight"||t=="timeInScene"||t=="<hero_ctrl>k__BackingField"||t=="<sm>k__BackingField"||t=="rawSceneName"||t=="sceneLoad"||t=="<LastSceneLoad>k__BackingField"||t=="entryGateName");
-   pd=Fields(player,t=>t=="Tools"||t=="Collectables"||t=="profileID"||t=="playTime"||t=="CompletedEndings"||t=="atBench"||t=="HeroCorpseMarkerGuid"||t=="permadeathMode"||MilestoneCatalog.Boss.ContainsKey(t)||Labels.ContainsKey(t)||t.StartsWith("SavedFlea_")||(t.StartsWith("Has")&&t.EndsWith("Map")));
+   pd=Fields(player,t=>t=="Tools"||t=="Collectables"||t=="profileID"||t=="playTime"||t=="CompletedEndings"||t=="atBench"||t=="HeroCorpseMarkerGuid"||t=="permadeathMode"||MilestoneCatalog.Boss.ContainsKey(t)||VerifiedProgressCatalog.Specs.ContainsKey(t)||Labels.ContainsKey(t)||t.StartsWith("SavedFlea_")||(t.StartsWith("Has")&&t.EndsWith("Map")));
    BossFields.Clear();foreach(var kv in pd)if(MilestoneCatalog.Boss.ContainsKey(kv.Key))BossFields[kv.Key]=kv.Value;
    if(heroClass!=0&&stateClass!=0)try{hero=Fields(heroClass,t=>t=="cState");heroState=Fields(stateClass,t=>t=="dead");}catch(IOException){hero=null;heroState=null;}
    if(sceneClass!=0)try{sm=Fields(sceneClass,t=>t=="mapZone");}catch(IOException){sm=null;}
@@ -82,6 +83,12 @@ internal sealed class GameSample {
  }
  void ReadMilestones(long m,long d,Sample a,bool ready){
     foreach(var kv in BossFields)try{a.Boss[kv.Key]=p.Bool(d+kv.Value);}catch(IOException){}
+    // The existing attachment already pins the runtime; nonplay and ill-formed values are absent.
+    if(ready)foreach(string id in VerifiedProgressCatalog.Specs.Keys)try{
+       int field;if(!pd.TryGetValue(id,out field))continue;
+       byte[] bit=p.Bytes(d+field,1);
+       if(bit.Length==1&&bit[0]<=1)a.VerifiedProgress[id]=bit[0]==1;
+    }catch(IOException){}
     int off;if(pd.TryGetValue("permadeathMode",out off))try{int v=p.Int(d+off);if(Valid(v,2))a.Permadeath=v;}catch(IOException){}
     if(ready&&pd.TryGetValue("atBench",out off))try{a.Bench=p.Bool(d+off);}catch(IOException){}
     if(hero!=null&&heroState!=null)try{

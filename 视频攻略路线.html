@@ -1,0 +1,281 @@
+
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'none';img-src file: data: blob:;media-src 'none';object-src 'none';base-uri 'none';form-action 'none'">
+<title>丝迹 · 视频攻略路线</title>
+<style>
+:root{color-scheme:dark;background:#132120;color:#e4ede7;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}*{box-sizing:border-box}body{margin:0}main{max-width:1200px;margin:auto;padding:1rem}.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}h1{margin:.12rem 0 .35rem;font-size:1.65rem}h2{margin:.2rem 0 .5rem;font-size:1.05rem}p{margin:.35rem 0}.muted{color:#a9c1b6}.important{color:#e6c994}button,select,input{font:inherit}button,select{background:#254540;border:1px solid #57857b;color:#edf8f2;padding:.4rem .68rem;border-radius:7px}button:focus-visible,select:focus-visible,svg:focus-visible{outline:2px solid #b3ecdd;outline-offset:3px}button:disabled{opacity:.5}button{cursor:pointer}.tag{display:inline-block;border-radius:1rem;padding:.06rem .5rem;background:#2c4240;font-size:.82rem}.grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:.75rem;margin-top:.75rem}.box{border:1px solid #425d55;border-radius:9px;background:#1c2c2e;padding:.65rem;min-width:0}svg{width:100%;height:min(63vh,665px);min-height:270px;display:block;background:#101f22;border-radius:7px;touch-action:pan-y}ol{margin:.4rem 0 0;padding-left:2.1rem}li{padding:.3rem .22rem .36rem;border-bottom:1px solid #3a5751;overflow-wrap:anywhere}li::marker{color:#b4dace;font-weight:800}.choice{font:inherit;text-align:left;color:inherit;background:none;border:0;width:100%;padding:.15rem .23rem}.choice[aria-current=true]{background:#32434d}.time{font-weight:700;color:#edc789}.label{font-weight:650}.chosen{border:1px solid #596d75;border-radius:7px;background:#28373d;padding:.5rem;margin-top:.5rem}[hidden]{display:none!important}@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}svg{height:48svh;min-height:230px}}@media print{.grid{display:block}.box{break-inside:auto}li{break-inside:avoid}body,.box{color:#222;background:white}button{color:#333;background:transparent}.toolbar,aside footer{display:none!important}}
+#guideMap{touch-action:none;cursor:grab;user-select:none}#guideMap.dragging{cursor:grabbing}.controls{gap:.35rem;margin-bottom:.45rem}#guideTimeline{max-height:64vh;overflow:auto}#mapState{min-height:2.5em}#guideMap:focus-visible{outline:2px solid #b3ecdd}@media(max-width:760px){#guideTimeline{max-height:52vh}}@media print{.controls{display:none!important}}</style></head><body><p class="tiny" role="note">公开源码版不包含实际攻略、原版地图或校准地标。请导入自有攻略 JSON；示意地图为虚构演示。</p><main>
+<header><h1>视频攻略路线</h1><p class="muted">看视频时用的时间清单，跟丝迹的游戏实录分开。不会添加到访或收集纪录，也不播放、读写或上传视频。</p></header>
+<div class="row toolbar"><button id="choose" type="button">选择攻略 JSON</button><input id="guideFile" type="file" accept=".json,application/json" hidden><label>段落 <select id="partFilter" disabled><option value="">全部</option></select></label><label>区域 <select id="layer"><option value="pharloom">纺络</option><option value="undersea">海底</option></select></label></div>
+<p id="loadState" class="muted" role="status">尚未导入攻略。选择已经审核的本地攻略 JSON；这个页面没有内置测试路线。</p>
+<div class="grid">
+<section class="box"><div class="row"><h2>地点参考</h2><span class="tag" id="modeBadge">攻略参考 · 非实录</span></div><div class="row controls"><label>底图 <select id="baseMode"><option value="original">游戏原版</option><option value="hd">社区高清</option><option value="schematic">房间示意</option></select></label><button type="button" id="zoomOut" aria-label="缩小地图">−</button><button type="button" id="zoomIn" aria-label="放大地图">＋</button><button type="button" id="resetMap">全图</button><span id="zoomText" class="muted"></span></div><p id="baseStatus" class="muted" role="status"></p><span id="cachePrompt" hidden><button type="button" id="pickCache">选择高清缓存文件夹</button><input hidden type="file" id="cacheInput" webkitdirectory multiple></span><svg id="guideMap" role="group" tabindex="0" aria-label="视频攻略参考地图：滚轮缩放，拖动平移；也可用加减号和方向键"></svg><p id="mapState" class="muted" role="status">已核实房间可编号，区域只画范围，不猜房间或玩家路线。</p>
+<aside id="selected" class="chosen" hidden><div class="row"><strong id="selectedTitle"></strong><button id="copy" type="button">复制时间</button></div><p id="selectedTime" class="time"></p><p id="selectedPlace" class="muted"></p><p id="copyState" role="status" class="muted"></p><input id="copyFallback" type="text" readonly hidden aria-label="复制用时间文本"></aside></section>
+<section class="box"><h2>按时间查看</h2><p class="muted">点任意一项可查看时间和定位依据。稀疏观察与剪接之间不画路线。</p><ol id="guideTimeline"></ol></section>
+</div></main>
+<script type="application/json" id="guideResources">{"original":{},"hd":{"localTiles":false},"preset":null}</script>
+<script id="coverage" type="application/json">{"pharloom":{"w":2565,"h":2292,"rooms":[["demo_a",0.12,0.23,0.16,0.12,"虚构演示 A",true],["demo_b",0.39,0.44,0.22,0.16,"虚构演示 B",true]]},"undersea":{"w":1352,"h":1908,"rooms":[["demo_c",0.53,0.58,0.24,0.2,"虚构演示 C",true]]}}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),geo=JSON.parse($("coverage").textContent),ns="http://www.w3.org/2000/svg";
+const kinds=Object.freeze({start:"起点",area:"区域",pickup:"拾取",boss:"首领战",rest:"休息",ability:"能力",travel:"移动",note:"备注",cut:"断点",ending:"结局",death:"阵亡",quest:"祈愿",bench:"长椅",transport:"交通",milestone:"关键节点","boss-encounter":"首领开战",upgrade:"升级",checkpoint:"检查点",chapter:"章节"});
+const supported="1.1.33404", conf=new Set(["verified-scene","region-only","unknown"]), scope=new Map(), zonesByName=new Map();
+const scene=/^[a-zA-Z0-9_. -]{1,115}$/u, partName=/^[a-zA-Z0-9_-]{1,24}$/u;
+let loaded=null, chosen=-1, activeLayer="pharloom", filtered="", ticket=0,lastMapKey="";
+function append(parent,tag,attrs={}){
+ const n=document.createElementNS(ns,tag);
+ for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
+ parent.append(n);return n;
+}
+const boxFor=(id,u,v,w,h)=>({layer:id,x:u*geo[id].w,y:v*geo[id].h,w:w*geo[id].w,h:h*geo[id].h});
+for(const [id,g] of Object.entries(geo))for(const [room,u,v,w,h,area,sizeKnown] of g.rooms){
+ const b=boxFor(id,u,v,w,h);
+ if(sizeKnown){
+  if(scope.has(room))scope.set(room,null);else scope.set(room,b);
+ }
+ if(area&&w>0&&h>0){
+  if(!zonesByName.has(area))zonesByName.set(area,new Map());
+  const z=zonesByName.get(area),a=z.get(id)??[];a.push(b);z.set(id,a);
+ }
+}
+const safeText=(x,limit)=>typeof x==="string"&&x.trim()&&x.length<=limit&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(x)&&!/(?:https?:\/\/|file:\/\/|[A-Za-z]:\\|\\\\)/iu.test(x);
+const strictKeys=(o,must,optional=[])=>o&&typeof o==="object"&&!Array.isArray(o)&&must.every(k=>Object.hasOwn(o,k))&&Object.keys(o).every(k=>must.includes(k)||optional.includes(k));
+const timeOk=x=>Number.isFinite(x)&&x>=0&&x<=172800;
+function readGuide(raw){
+ if(!strictKeys(raw,["type","version","game","parts","nodes","source"])||raw.type!=="silktrail-video-guide"||raw.version!==1||!(raw.game===null||typeof raw.game==="string"&&/^\d{1,4}\.\d{1,4}\.\d{1,9}$/u.test(raw.game))||raw.source!=="video"||!Array.isArray(raw.parts)||!Array.isArray(raw.nodes)||!raw.parts.length||raw.parts.length>24||!raw.nodes.length||raw.nodes.length>800)throw Error("不是支持的视频攻略 JSON（版本 1）。不会把它当成丝迹实录。");
+ const parts=new Map();let base=0;
+ for(const p of raw.parts){
+  if(!strictKeys(p,["id","title","durationSec"])||typeof p.id!=="string"||!partName.test(p.id)||parts.has(p.id)||!safeText(p.title,80)||!timeOk(p.durationSec)||p.durationSec<=0)throw Error("段落信息不完整或重复。");
+  parts.set(p.id,{...p,base});base+=p.durationSec;
+ }
+ if(base>172800)throw Error("视频总时长超过此工具的上限。");
+ const nodes=[];let prior=-1;
+ for(const o of raw.nodes){
+  if(!strictKeys(o,["part","timeSec","overallSec","title","kind","locationConfidence"],["place","sceneId","gapBefore","anchorGame"])||!parts.has(o.part)||!timeOk(o.timeSec)||!timeOk(o.overallSec)||!safeText(o.title,180)||!Object.hasOwn(kinds,o.kind)||!conf.has(o.locationConfidence))throw Error("某条攻略节点有不支持的字段。");
+  const p=parts.get(o.part);
+  if(o.timeSec>p.durationSec||Math.abs(o.overallSec-(p.base+o.timeSec))>2.05||o.overallSec<prior)throw Error("段内时间与全片位置不符，或节点顺序错误。");
+  if(Object.hasOwn(o,"place")&&!safeText(o.place,100))throw Error("地点必须是简短名称，不接收路径或链接。");
+  if(Object.hasOwn(o,"gapBefore")&&typeof o.gapBefore!=="boolean")throw Error("断点标记必须为布尔值。");
+  if(o.locationConfidence==="verified-scene"){
+   if(typeof o.sceneId!=="string"||!scene.test(o.sceneId))throw Error("已核实房间必须给出合法的房间 ID。");
+  }else if(Object.hasOwn(o,"sceneId")||Object.hasOwn(o,"anchorGame"))throw Error("只有独立核实过的房间才接受房间 ID 与锚点版号。");
+  if(Object.hasOwn(o,"anchorGame")&&o.anchorGame!==supported)throw Error("锚点地图版本不是支持的本机原版坐标。");
+  if(o.locationConfidence==="region-only"&&!o.place)throw Error("区域提示需要明确区域名称。");
+  prior=o.overallSec;nodes.push({...o,number:nodes.length+1});
+ }
+ return {game:raw.game,parts,nodes};
+}
+function stamp(t){
+ const s=Math.floor(t),p=n=>String(n).padStart(2,"0");
+ return (s>=3600?p(Math.floor(s/3600))+":":"")+p(Math.floor(s/60)%60)+":"+p(s%60);
+}
+function placement(n){
+ if(n.locationConfidence==="verified-scene"){
+  const r=n.anchorGame===supported&&scope.get(n.sceneId.toLowerCase());
+  return r?{type:"scene",r}:null;
+ }
+ if(n.locationConfidence==="region-only"){
+  const z=zonesByName.get(n.place);return z?{type:"region",z,place:n.place}:null;
+ }
+ return null;
+}
+function placeText(n){
+ const a=placement(n);
+ if(a?.type==="scene")return (n.place?n.place+" · ":"")+"核实的房间参考中心（本机地图 1.1.33404），不是视频角色坐标";
+ if(a?.type==="region")return n.place+" · 区域范围，未核实具体房间";
+ if(n.locationConfidence==="verified-scene")return (n.place?n.place+" · ":"")+"已核实房间名称，但缺少本机锚点版本或可靠地图坐标；仅时间信息";
+ return (n.place?n.place+" · ":"")+(n.locationConfidence==="region-only"?"区域已知；原版暂无匹配边界，不猜具体位置":"没有可定位的房间；仅时间线");
+}
+function drawSchematic(){
+ const svg=$("guideMap"),id=activeLayer,box=geo[id];svg.replaceChildren();svg.setAttribute("viewBox",[0,0,box.w,box.h].join(" "));
+ const shapes=append(svg,"g",{"aria-hidden":"true"}),seen=new Set();
+ for(const [,x,y,w,h,area] of box.rooms){
+  if(w<=0||h<=0)continue;const k=[x,y,w,h].join();if(seen.has(k))continue;seen.add(k);
+  append(shapes,"rect",{x:x*box.w,y:y*box.h,width:w*box.w,height:h*box.h,fill:area?"#344944":"#344242",stroke:"#678279","stroke-width":.85,"vector-effect":"non-scaling-stroke","fill-opacity":.65});
+ }
+ lastMapKey=id;append(svg,"g",{id:"guideMarks"});
+}
+function placeMark(parent,node,x,y,on,s){
+ const g=append(parent,"g",{"data-step":node.number,role:"button",tabindex:0,"aria-label":"第 "+node.number+" 步，"+node.title+"，核实的房间中心"});
+ append(g,"circle",{cx:x,cy:y,r:12*s,fill:on?"#edcfef":"#4a3e50",stroke:"#dfb9e5","stroke-width":1.7*s});
+ append(g,"text",{x,y:y+4.1*s,"text-anchor":"middle",fill:on?"#26303a":"#f5e0fa","font-size":11*s,"font-weight":800}).textContent=node.number;
+ append(g,"title").textContent=node.title+" · 视频房间参考，非实录坐标";
+ g.onclick=()=>selectNode(node.number-1);
+ g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectNode(node.number-1);}};
+}
+function nativeMarks(){
+ 
+ const g=$("guideMarks"),b=geo[activeLayer],s=iconScale();g.replaceChildren();
+ const n=loaded?.nodes[chosen],loc=n&&placement(n);
+ if(loc?.type==="region"){
+  const region=loc.z.get(activeLayer)??[];
+  if(region.length){
+   for(const q of region)append(g,"rect",{x:q.x,y:q.y,width:q.w,height:q.h,fill:"#4fb9a7","fill-opacity":.29,stroke:"#92e9d4","stroke-width":1.3,"stroke-dasharray":"4 2","vector-effect":"non-scaling-stroke","data-region":loc.place});
+   const sorted=region.slice().sort((a,b)=>b.w*b.h-a.w*a.h),q=sorted[0],x=q.x+q.w/2,y=Math.max(24*s,q.y-7*s);
+   const gt=append(g,"g");
+   append(gt,"rect",{x:Math.max(0,x-70*s),y:y-13*s,width:140*s,height:20*s,rx:5*s,fill:"#193234"});
+   append(gt,"text",{x,y,"text-anchor":"middle",fill:"#c9f6e7","font-weight":700,"font-size":12*s}).textContent=loc.place+"（区域范围）";
+  }
+ }
+ for(const p of loaded?.nodes??[]){
+  if(filtered&&p.part!==filtered)continue;
+  const a=placement(p);if(a?.type!=="scene"||a.r.layer!==activeLayer)continue;
+  placeMark(g,p,a.r.x+a.r.w*.5,a.r.y+a.r.h*.5,p.number-1===chosen,s);
+ }
+ $("mapState").textContent=n?(loc?.type==="region"&&!loc.z.has(activeLayer)?"该区域不在此图层。"+placeText(n):placeText(n)):"这是示意底图。选择攻略后，核实的房间可编号、区域只显示范围。";
+}
+function selectNode(i){
+ if(!loaded?.nodes[i])return;
+ chosen=i;const n=loaded.nodes[i],loc=placement(n);
+ if(loc?.type==="scene"&&loc.r.layer!==activeLayer){activeLayer=loc.r.layer;$("layer").value=activeLayer;}
+ if(loc?.type==="region"&&!loc.z.has(activeLayer)&&loc.z.size===1){activeLayer=[...loc.z.keys()][0];$("layer").value=activeLayer;}
+ for(const e of $("guideTimeline").querySelectorAll("button[data-node]"))e.setAttribute("aria-current",String(Number(e.dataset.node)===chosen));
+ const part=loaded.parts.get(n.part);
+ $("selected").hidden=false;$("selectedTitle").textContent="#"+n.number+" "+n.title;
+ $("selectedTime").textContent=part.title+" "+stamp(n.timeSec)+" · 全片 "+stamp(n.overallSec);
+ $("selectedPlace").textContent=placeText(n)+(n.gapBefore?" · 两个观察点之间没有连续核对。":"");
+ $("copyState").textContent="";$("copyFallback").hidden=true;
+ paintMap();focusNode();
+}
+function drawTimeline(){
+ const target=$("guideTimeline");target.replaceChildren();
+ for(const n of loaded?.nodes??[]){
+  if(filtered&&n.part!==filtered)continue;
+  const li=document.createElement("li"),b=document.createElement("button"),t=document.createElement("span"),label=document.createElement("span"),details=document.createElement("small");
+  li.value=n.number;b.type="button";b.className="choice";b.dataset.node=String(n.number-1);b.setAttribute("aria-current",String(chosen===n.number-1));
+  t.className="time";t.textContent=loaded.parts.get(n.part).title+" "+stamp(n.timeSec)+" · 全片 "+stamp(n.overallSec)+" ";
+  label.className="label";label.textContent="「"+kinds[n.kind]+"」"+n.title;
+  details.className="muted";details.textContent=placeText(n)+(n.gapBefore?" · 不连接上一点":"");
+  b.append(t,label,document.createElement("br"),details);b.onclick=()=>selectNode(n.number-1);
+  li.append(b);target.append(li);
+ }
+}
+async function importGuide(ev){
+ const f=ev.target.files[0];ev.target.value="";if(!f)return;
+ const who=++ticket;
+ try{
+  if(f.size>256*1024||!f.size)throw Error("攻略 JSON 不能为空或超过 256 KiB。");
+  const next=readGuide(JSON.parse(await f.text()));if(who!==ticket)return;
+  installGuide(next);
+ }catch(e){if(who===ticket)$("loadState").textContent="未更改当前攻略："+(e instanceof SyntaxError?"文件不是有效 JSON。":e.message);}
+}
+function installGuide(next){
+  loaded=next;chosen=-1;filtered="";
+  const opts=$("partFilter");opts.replaceChildren(new Option("全部段落",""));
+  for(const p of next.parts.values())opts.add(new Option(p.title,p.id));opts.disabled=false;
+  drawTimeline();selectNode(0);
+  const scenes=next.nodes.filter(n=>n.locationConfidence==="verified-scene").length;
+ const regions=next.nodes.filter(n=>n.locationConfidence==="region-only").length;
+ $("loadState").textContent="视频参考："+next.parts.size+" 段，"+next.nodes.length+" 个节点。"+scenes+" 个房间参考，"+regions+" 个区域提示，"+(next.nodes.length-scenes-regions)+" 个仅时间线。不同底图能定位的范围可能不同。";
+}
+$("choose").onclick=()=>$("guideFile").click();
+$("guideFile").onchange=importGuide;
+$("partFilter").onchange=ev=>{filtered=ev.target.value;drawTimeline();if(!filtered||loaded?.nodes[chosen]?.part===filtered){paintMap();return;}const i=loaded.nodes.findIndex(n=>n.part===filtered);if(i>=0)selectNode(i);};
+$("layer").onchange=ev=>{if(Object.hasOwn(geo,ev.target.value)){activeLayer=ev.target.value;paintMap();}};
+$("copy").onclick=async()=>{
+ const n=loaded?.nodes[chosen];if(!n)return;
+ const text=loaded.parts.get(n.part).title+" "+stamp(n.timeSec)+"（全片 "+stamp(n.overallSec)+"）";
+ try{await navigator.clipboard.writeText(text);$("copyState").textContent="已复制时间。";}
+ catch{const i=$("copyFallback");i.value=text;i.hidden=false;i.focus();i.select();$("copyState").textContent="请按 Ctrl+C 复制所选时间。";}
+};
+const resources=JSON.parse($("guideResources").textContent);
+const widthHD=20500,heightHD=15000, hdDim={w:widthHD,h:heightHD};
+const cacheHash="5c7e61389d8d17f1c65a9868d0f6294f567ec330a72f1a361850d8112c115f3b";
+const frameHash="9069fea5ed4cd540273d0bc0ce92c3c742711e3370435781a25cf1ec179e5207";
+let mode="original", cam=null, layersKey="", hdCache=null, hdUrl=null, increment=0, generation=0, jobs=0, tileWork=0;
+const tiles=new Map(), bad=new Set(), button=$("baseMode"), svg=$("guideMap");
+function validH(id){return !!(resources.hd?.overview||hdCache)&&id==="pharloom";}
+function actual(){
+ if(mode==="hd"&&validH(activeLayer))return "hd";
+ if(mode!=="schematic"&&resources.original?.[activeLayer])return "original";
+ return "schematic";
+}
+const dim=()=>actual()==="hd"?hdDim:geo[activeLayer],clamp=(a,l,h)=>Math.max(l,Math.min(h,a));
+const iconScale=()=>Math.max(cam?.w??dim().w,cam?.h??dim().h)/690;
+function fitCam(){const b=dim();return {x:0,y:0,w:b.w,h:b.h};}
+function setCam(x,y,w){const b=dim();w=clamp(w,b.w/128,b.w);const h=w*b.h/b.w;cam={x:clamp(x,0,b.w-w),y:clamp(y,0,b.h-h),w,h};svg.setAttribute("viewBox",[cam.x,cam.y,w,h].join(" "));$("zoomText").textContent=(b.w/w).toFixed(1)+"×";if(actual()==="hd")scheduleTiles();}
+function applyCam(c){setCam(c.x,c.y,c.w);}
+function center(){return {x:cam.x+cam.w/2,y:cam.y+cam.h/2};}
+function zoom(q,p=center()){const b=dim(),w=clamp(cam.w/q,b.w/128,b.w),k=w/cam.w;setCam(p.x-(p.x-cam.x)*k,p.y-(p.y-cam.y)*k,w);drawMarks();}
+function world(e){const ct=svg.getScreenCTM();if(!ct)return center();return new DOMPoint(e.clientX,e.clientY).matrixTransform(ct.inverse());}
+function focus(bounds){if(!bounds?.length)return;const b=dim(),left=Math.min(...bounds.map(r=>r.x)),top=Math.min(...bounds.map(r=>r.y)),right=Math.max(...bounds.map(r=>r.x+r.w)),bot=Math.max(...bounds.map(r=>r.y+r.h));const w=clamp(Math.max((right-left)*1.6,(bot-top)*1.6*b.w/b.h,b.w/20),b.w/128,b.w);setCam((left+right-w)/2,(top+bot-w*b.h/b.w)/2,w);drawMarks();}
+function hdWitness(){return null;}
+function focusNode(){const n=loaded?.nodes[chosen];if(!n)return;if(actual()==="hd"){const r=hdWitness(n);if(r)focus([r]);return;}const loc=placement(n);if(loc?.type==="scene")focus([loc.r]);else if(loc?.type==="region")focus(loc.z.get(activeLayer));}
+function clearTile(t){if(!t)return;t.dead=true;t.el?.remove();if(t.blob)URL.revokeObjectURL(t.blob);tiles.delete(t.key);}
+function clean(){generation++;for(const t of [...tiles.values()])clearTile(t);bad.clear();}
+function drawBackground(){
+ const a=actual(),b=dim();svg.replaceChildren();clean();cam=fitCam();
+ if(a==="schematic"){drawSchematic();}
+ else{
+  const url=a==="original"?"data:image/png;base64,"+resources.original[activeLayer]:hdUrl||"data:image/png;base64,"+resources.hd.overview;
+  append(svg,"image",{id:"mapBitmap",x:0,y:0,width:b.w,height:b.h,href:url,preserveAspectRatio:"none","aria-hidden":"true"});
+  if(a==="hd")append(svg,"g",{id:"guideTiles","aria-hidden":"true"});
+  append(svg,"g",{id:"guideMarks"});
+ }
+ layersKey=mode+"|"+a+"|"+activeLayer;applyCam(cam);
+ $("cachePrompt").hidden=mode!=="hd"||activeLayer!=="pharloom"||!!hdCache||!!resources.hd.localTiles;
+ const title={hd:"社区高清 · 参考",original:"游戏原版 · 参考",schematic:"房间示意 · 参考"}[a];$("modeBadge").textContent=title+"（非实录）";
+ $("baseStatus").textContent=(mode==="hd"&&activeLayer!=="pharloom"?"这份社区高清图不含海底；已改用"+title+"。 ":mode==="hd"&&a!=="hd"?"高清缓存不可用；目前用"+title+"，可选择已核验缓存。 ":mode==="original"&&a!=="original"?"本地原版图缺失或版本不符，显示示意底图。 ":"")+(a==="hd"?"滚轮放大看高清瓦片 · 只显示有社区图校准依据的参考。":"滚轮缩放，拖动平移；点击时间节点可定位已知区域或房间。");
+}
+function drawMarks(){
+ const n=loaded?.nodes[chosen];if(actual()!=="hd"){nativeMarks();return;}
+ const g=$("guideMarks");g.replaceChildren();
+ const r=hdWitness(n);if(r){append(g,"rect",{...{x:r.x,y:r.y,width:r.w,height:r.h},fill:"#d3aae8","fill-opacity":.23,stroke:"#fad2ff","stroke-width":2,"stroke-dasharray":"5 3","vector-effect":"non-scaling-stroke","data-guide-hd":"landmark-range"});$("mapState").textContent="该房间只有长椅、圣所门和右侧出口之间的粗校准范围，不代表 Boss 或视频角色的位置。";}
+ else $("mapState").textContent=!n?"高清底图可缩放浏览。":n.locationConfidence==="unknown"?"此节点只有时间线，没有视频坐标。":(n.place?n.place+" · ":"")+"此节点没有可独立核对的高清定位；不画猜测点。可切游戏原版查看房间或区域参考。";
+}
+function paintMap(){const k=mode+"|"+actual()+"|"+activeLayer;if(k!==layersKey||!$("guideMarks"))drawBackground();drawMarks();}
+function scheduleTiles(){if(!tileWork)tileWork=requestAnimationFrame(()=>{tileWork=0;renderTiles();});}
+function visibleTiles(){
+ const v=svg.viewBox.baseVal,r=svg.getBoundingClientRect(),dp=clamp(devicePixelRatio||1,1,2),s=Math.min(r.width/v.width,r.height/v.height)*dp;
+ if(v.width>=widthHD*.90||!s||s<.055)return [];
+ let level=clamp(Math.floor(Math.log2(1/s)),0,4);
+ for(;level<=4;level++){
+  const span=512*2**level,items=[];
+  for(let y=Math.max(0,Math.floor(v.y/span));y<Math.min(Math.ceil(heightHD/span),Math.ceil((v.y+v.height)/span));y++)
+  for(let x=Math.max(0,Math.floor(v.x/span));x<Math.min(Math.ceil(widthHD/span),Math.ceil((v.x+v.width)/span));x++)
+   items.push({key:level+"/"+x+"-"+y+".png",x:x*span,y:y*span,w:Math.min(span,widthHD-x*span),h:Math.min(span,heightHD-y*span)});
+  if(items.length<=36)return items;
+ }return [];
+}
+async function digest(file){const bytes=await file.arrayBuffer();return [...new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function makeTile(t,epoch){
+ jobs++;t.pending=true;
+ try{
+ let url;if(hdCache){const f=hdCache.files.get(t.key);if(!f||f.size>4*1024*1024||await digest(f)!==hdCache.digests[t.key])throw Error();if(t.dead||generation!==epoch)return;url=t.blob=URL.createObjectURL(f);}
+ else return;
+ if(t.dead||generation!==epoch)return;
+ const layer=$("guideTiles");if(!layer)return;const el=append(layer,"image",{x:t.x,y:t.y,width:t.w,height:t.h,preserveAspectRatio:"none","data-tile":t.key});t.el=el;
+ el.addEventListener("error",()=>{if(t.dead||generation!==epoch)return;bad.add(t.key);clearTile(t);$("cachePrompt").hidden=false;$("baseStatus").textContent="部分高清瓦片无法读取，已保留已核验速览。需要时选择原有高清缓存文件夹。";});
+ el.setAttribute("href",url);
+ }catch{if(!t.dead&&generation===epoch){bad.add(t.key);clearTile(t);$("cachePrompt").hidden=false;$("baseStatus").textContent="高清瓦片缺失或校验失败；保留已核验速览，不显示错误细节。";}}
+ finally{jobs--;if(!t.dead)t.pending=false;if(actual()==="hd")scheduleTiles();}
+}
+function renderTiles(){
+ if(actual()!=="hd"||!$("guideTiles"))return;const want=visibleTiles(),keys=new Set(want.map(t=>t.key));for(const t of [...tiles.values()])if(!keys.has(t.key))clearTile(t);
+ for(const item of want){if(jobs>=4)break;if(tiles.has(item.key)||bad.has(item.key))continue;let t={...item};tiles.set(t.key,t);void makeTile(t,generation);}
+}
+$("pickCache").onclick=()=>$("cacheInput").click();
+$("cacheInput").onchange=async(e)=>{
+ const fs=Array.from(e.target.files||[]);e.target.value="";const seq=++increment;
+ try{
+ const ready=fs.find(f=>f.webkitRelativePath.split("/").length===2&&f.name==="ready.json");if(!ready||ready.size>256*1024||await digest(ready)!==cacheHash)throw Error("不是本版地图对应的高清缓存。");
+ const index=JSON.parse(await ready.text());if(index.source_sha256!==frameHash)throw Error("地图身份不匹配。");
+ const files=new Map(fs.map(f=>[f.webkitRelativePath.split("/").slice(1).join("/"),f]));const ov=files.get("overview.png");if(!ov||ov.size>2*1024*1024||await digest(ov)!==index.tiles["overview.png"])throw Error("缺少匹配的速览。");
+ if(seq!==increment)return;if(hdUrl)URL.revokeObjectURL(hdUrl);hdUrl=URL.createObjectURL(ov);hdCache={files,digests:index.tiles};layersKey="";paintMap();focusNode();}
+ catch(err){if(seq===increment)$("baseStatus").textContent=err.message+" 当前地图未被替换。";}
+};
+mode=button.value="schematic";button.querySelector('option[value="original"]')?.remove();button.onchange=()=>{mode=button.value;paintMap();focusNode();};
+$("layer").onchange=ev=>{if(Object.hasOwn(geo,ev.target.value)){activeLayer=ev.target.value;paintMap();}};
+$("zoomIn").onclick=()=>zoom(1.6);$("zoomOut").onclick=()=>zoom(1/1.6);$("resetMap").onclick=()=>{applyCam(fitCam());drawMarks();};
+svg.addEventListener("wheel",e=>{if(!e.deltaY)return;e.preventDefault();zoom(e.deltaY<0?1.3:1/1.3,world(e));},{passive:false});
+let drag=null,suppress=false;
+svg.addEventListener("pointerdown",e=>{if(e.button!==0||!e.isPrimary)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,cam:{...cam},ct:svg.getScreenCTM(),moving:false};});
+svg.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId||!drag.ct)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>3&&!drag.moving){drag.moving=true;svg.setPointerCapture(e.pointerId);svg.classList.add("dragging");}if(drag.moving){setCam(drag.cam.x-dx/drag.ct.a,drag.cam.y-dy/drag.ct.d,drag.cam.w);}});
+function endDrag(e){if(!drag||e.pointerId!==drag.id)return;suppress=drag.moving;drag=null;svg.classList.remove("dragging");if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);setTimeout(()=>suppress=false,0);}
+svg.addEventListener("pointerup",endDrag);svg.addEventListener("pointercancel",endDrag);svg.addEventListener("pointerleave",e=>{if(drag&&!drag.moving)endDrag(e)});svg.addEventListener("click",e=>{if(suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
+svg.addEventListener("keydown",e=>{if(e.target!==svg)return;if(e.key==="+"||e.key==="=")zoom(1.4);else if(e.key==="-")zoom(1/1.4);else if(e.key==="Home")$("resetMap").click();else if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){setCam(cam.x+({ArrowLeft:-1,ArrowRight:1}[e.key]||0)*cam.w*.13,cam.y+({ArrowUp:-1,ArrowDown:1}[e.key]||0)*cam.h*.13,cam.w);}else return;e.preventDefault();});
+new ResizeObserver(()=>{if(actual()==="hd")scheduleTiles();}).observe(svg);
+paintMap();if(resources.preset){try{installGuide(readGuide(resources.preset));}catch{$("loadState").textContent="内置攻略未通过格式核对，可手动导入。";}};
+</script></body></html>

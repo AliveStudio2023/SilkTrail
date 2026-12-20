@@ -1,0 +1,18 @@
+'use strict';
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),a=require("node:assert/strict");
+const s=fs.readFileSync(path.resolve(process.argv[2]||path.join(__dirname,"..","CommunityHD.html")),"utf8"),i=s.indexOf("const mapFocusKeys="),j=s.indexOf("function node(",i);
+a(i>=0&&j>i);
+const doc={body:{},documentElement:{},activeElement:null};doc.activeElement=doc.body;
+const env=vm.runInNewContext(s.slice(i,j)+"\n({set:mapFocusSet,capture:mapFocusCapture,restore:mapFocusRestore})",{document:doc});
+const fake=()=>({isConnected:true,getClientRects:()=>[1],focus(o){this.opts=o;doc.activeElement=this}});
+const map=fake();let nodes=[];map.contains=x=>nodes.includes(x);map.querySelectorAll=()=>nodes;
+const old=fake(),wrong=fake(),fresh=fake(),outside=fake();
+env.set(old,["visit","private",21]);env.set(wrong,["visit","private",7]);env.set(fresh,["visit","private",21]);
+nodes=[old];doc.activeElement=old;const token=env.capture(map);a(token);
+old.isConnected=false;nodes=[wrong,fresh];doc.activeElement=doc.body;env.restore(map,token);a.equal(doc.activeElement,fresh);a.equal(fresh.opts.preventScroll,true);
+nodes=[wrong];doc.activeElement=doc.body;env.restore(map,token);a.equal(doc.activeElement,map);
+doc.activeElement=outside;env.restore(map,token);a.equal(doc.activeElement,outside);a.equal(env.capture(map),null);
+nodes=[fresh];map.getClientRects=()=>[];doc.activeElement=doc.body;env.restore(map,token);a.equal(doc.activeElement,doc.body);
+map.getClientRects=()=>[1];old.isConnected=true;env.restore(map,token);a.equal(doc.activeElement,doc.body);
+a(s.includes('["visit",route().mergeKey,v.sourceN]'));a(s.includes('["event",r.mergeKey,e.sourceN]'));a(s.includes('mapFocusRestore(routeSvg,remembered)')&&s.includes('mapFocusRestore(m,remembered)'));
+console.log("PASS keyboard focus: stable source identity, visible fallback, no stale picker, no editor focus theft, preventScroll");

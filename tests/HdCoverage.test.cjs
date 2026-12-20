@@ -1,0 +1,23 @@
+"use strict";
+// Focused regression of coverage controls. Uses synthetic samples only, not a substitute for visual Chromium QA.
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
+const raw=fs.readFileSync(path.join(__dirname,"../CommunityHD.html"),"utf8");
+assert(/\blet\s+hdPlacements\s*=\s*\[\s*\]\s*[,;]/u.test(raw));
+const a=raw.indexOf("function hdCoverageUI("),b=raw.indexOf("function drawMap(){",a);
+assert(a>=0&&b>a);
+let elements=new Map(),calls=[],r, regs, focus;
+const $=id=>{if(!elements.has(id))elements.set(id,{dataset:{},hidden:false,checked:true,textContent:""});return elements.get(id)};
+const s={$,frameVerified:true,route:()=>r,ord:v=>"#"+v.n+" "+v.id,visitCalibration:v=>regs[v.id],lookup:id=>regs[id],routeRegistered:v=>({b:v.b}),relevantZone:()=>null,select:(i,zoom)=>calls.push(["select",i,zoom]),changeMode:m=>calls.push(["mode",m]),focusRoute:v=>calls.push(["room",v.id]),renderRoute:()=>{}};
+vm.createContext(s);vm.runInContext("let hdPlacements=[];\n"+raw.slice(a,b),s);
+const v=(n,id,len,b=true)=>({n,id,points:Array(len).fill([1,2]),b});
+const h=[{i:1,used:2,grade:"rough"}];regs={B:{draw:true,size:[12,10]}};
+r={patch:"1.1.33404",visits:[v(1,"A",3),v(2,"B",2),v(3,"C",2)],points:7};
+s.focus=0;s.hits=h;
+const refresh=()=>vm.runInContext("hdCoverageUI(hits)",s);
+refresh();assert.match($("hdCoverageText").textContent,/2\/7.*1\/3.*5/);assert.match($("hdCoverageWhere").textContent,/0\/3.*没有高清标定/);assert.equal($("hdCoverageNext").dataset.visit,"2");assert.equal($("hdCoverageOriginal").hidden,false);
+$("rough").checked=false;$("hdCoverageNext").onclick();assert.equal($("rough").checked,true);assert.deepEqual(calls.pop(),["select",1,true]);
+$("hdCoverageOriginal").onclick();assert.deepEqual(calls.splice(-2),[["mode","route"],["room","A"]]);s.focus=1;refresh();assert.match($("hdCoverageWhere").textContent,/2\/2/);assert.equal($("hdCoverageOriginal").hidden,true);
+s.hits=[];s.focus=2;refresh();assert.equal($("hdCoverageNext").hidden,true);assert.match($("hdCoverageText").textContent,/0\/7/);
+s.frameVerified=false;refresh();assert.equal($("hdCoverage").hidden,true);s.frameVerified=true;r.patch=null;refresh();assert.equal($("hdCoverage").hidden,true);r.patch="1.1.33404";
+s.hits=[{i:1,used:1,grade:"rough"}];s.focus=1;refresh();assert.match($("hdCoverageWhere").textContent,/1\/2.*超出/);assert.equal($("hdCoverageOriginal").hidden,false);
+console.log("PASS mixed/partial/none/version/frame/hidden layer/navigation/no invented positions");

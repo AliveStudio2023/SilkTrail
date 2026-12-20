@@ -2,6 +2,9 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Security;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 using System.Text.RegularExpressions;
 namespace SilkTrailLive {
  internal static class LatestTrailPath {
@@ -49,10 +52,41 @@ namespace SilkTrailLive {
        }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}catch(SecurityException){return null;}
        return selected;
     }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern uint GetFinalPathNameByHandle(SafeFileHandle file,StringBuilder path,uint length,uint flags);
+    internal static bool HasSameLocalHandle(SafeFileHandle handle,string expected) {
+       var actual=new StringBuilder(32768);
+       uint len=GetFinalPathNameByHandle(handle,actual,(uint)actual.Capacity,0);
+       if(len==0||len>=actual.Capacity)return false;
+       string name=actual.ToString();
+       if(name.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase)||!name.StartsWith(@"\\?\",StringComparison.Ordinal))return false;
+       return String.Equals(name.Substring(4),expected,StringComparison.OrdinalIgnoreCase);
+    }
+    // Fail closed (rather than opening another capture) when the actual newest canonical file cannot be read unchanged.
+    internal static byte[] ReadSelected(string directory,string selected,DateTime now) {
+       string root=Root(directory);DateTime stamp;
+       if(root==null||selected==null||!DirectoryOk(root)||!Candidate(selected,root,now,out stamp))return null;
+       try{
+          string full=Path.GetFullPath(selected);
+          using(var f=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
+             if(!HasSameLocalHandle(f.SafeFileHandle,full)||!DirectoryOk(root)||!Candidate(full,root,now,out stamp))return null;
+             long n=f.Length;if(n<1||n>RecentTrailRelay.Limit)return null;
+             var data=new byte[(int)n];
+             int p=0;while(p<data.Length){int take=f.Read(data,p,data.Length-p);if(take<=0){Array.Clear(data,0,data.Length);return null;}p+=take;}
+             if(f.Length==n)return data;
+             Array.Clear(data,0,data.Length);return null;
+          }
+       }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}catch(SecurityException){return null;}
+    }
     internal static bool CopyIfStillEligible(string directory,string selected,DateTime now,Action<string> copy) {
        string root=Root(directory);DateTime stamp;
        if(root==null||selected==null||copy==null||!DirectoryOk(root)||!Candidate(selected,root,now,out stamp))return false;
        copy(Path.GetFullPath(selected));return true;
+    }
+    internal static bool CopyFolder(string directory,Action<string> copy){
+       if(copy==null)return false;
+       string root=Root(directory);if(root==null||!DirectoryOk(root))return false;
+       copy(root);return true;
     }
     internal static bool TryCopy(string directory,DateTime now,Action<string> copy){
        return copy!=null&&CopyIfStillEligible(directory,Pick(directory,now),now,copy);

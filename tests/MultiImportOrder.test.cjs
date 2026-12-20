@@ -1,0 +1,24 @@
+const fs=require("node:fs"),p=require("node:path"),a=require("node:assert/strict");
+const h=fs.readFileSync(p.join(__dirname,"../CommunityHD.html"),"utf8");
+const start=h.indexOf("const cmpAutoLimit="),end=h.indexOf("// ST-SAVE-GROUP-01",start);
+a(start>=0&&end>start);
+const t=new Function(h.slice(start,end)+"\nreturn {compareRecordedStart,compareChronology,compareImportedSeed};")();
+const input=[{mergeKey:"run-9",start:"2026-12-20T13:13:14+08:00"},{mergeKey:"run-b",start:"2026-12-20T05:13:11.0000002Z"},{mergeKey:"run-a",start:"2026-12-20T13:13:11.0000002+0800"},{mergeKey:"run-zero",start:"2026-12-20T05:13:11.0000001Z"},{mergeKey:"run-nolocal",start:"2026-12-20T05:00:00"},{mergeKey:"run-invalid",start:"2026-02-30T00:00:00Z"}];
+const order=t.compareChronology(input);
+a.deepEqual(order.ordered.map(x=>x.r.mergeKey),["run-zero","run-a","run-b","run-9","run-invalid","run-nolocal"]);
+a.deepEqual(order.ordered.map(x=>x.rank),[1,2,3,4,5,6]);a.equal(order.ties,2);a.equal(order.unknown,2);
+a.equal(t.compareChronology(input),order);a.equal(t.compareRecordedStart("2024-02-29T23:59:59Z")?.length,2);a.equal(t.compareRecordedStart("2025-02-29T23:59:59Z"),null);
+const group=Array.from({length:12},(_,i)=>({mergeKey:String(i)}));
+a.deepEqual(t.compareImportedSeed(group,12,true,false),["0","1","2","3","4","5","6","7"]);
+for(const params of [[group,1,true,false],[group,12,false,false],[group,12,true,true],[[group[0]],2,true,false]])a.deepEqual(t.compareImportedSeed(...params),[]);
+const s=h.indexOf("function compareStartPosition"),z=h.indexOf("function compareStartsDraw",s);
+a(s>=0&&z>s);
+const place=new Function("clamp",h.slice(s,z)+"\nreturn compareStartPosition;")((x,min,max)=>Math.min(max,Math.max(min,x)));
+const point={x:100,y:100},occupied=[];
+for(let n=1;n<=8;n++){const q=place(point,n,1,{x:0,y:0,w:200,h:200},occupied);a(q);occupied.push(q);}
+a.equal(new Set(occupied.map(x=>[x.x,x.y].join(","))).size,8);
+a.deepEqual(point,{x:100,y:100});
+a.match(h,/fromPicker|directReplacement/);a.match(h,/id="multiImportNotice"/);
+a.match(h,/class:"compare-origin","data-record-rank":rank\.rank/);
+a.match(h,/if\(!origin&&g\.first\)origin=\{point:g\.first/);
+console.log("Multi-file-only bounded auto compare, deterministic true time rank and unknown/ties, stable eight overlapping start badges and unchanged anchor passed.");

@@ -1,0 +1,22 @@
+
+"use strict";
+const fs=require("node:fs"),path=require("node:path"),a=require("node:assert/strict");
+const h=fs.readFileSync(process.argv[2]||path.join(__dirname,"..","CommunityHD.html"),"utf8");
+const first=h.indexOf("function compareRecordedStart("),end=h.indexOf("function compareChronology(",first);
+a.ok(first>=0&&end>first);
+const exact=new Function(h.slice(first,end)+"\nreturn compareMostRecent;")();
+const t=(ns)=>"2026-12-21T00:00:00."+ns+"Z",s=t("000000100");
+const ordered=(xs,...names)=>{const before=xs.slice();a.deepEqual(exact(xs).map(x=>x.mergeKey),names);a.deepEqual(xs,before);a.deepEqual(exact(xs.slice().reverse()).map(x=>x.mergeKey),names);};
+const o=(mergeKey,end,start=s)=>({mergeKey,end,start});
+ordered([o("A",t("002000100")),o("B",t("002000200"))],"B","A");
+ordered([o("A","2026-12-21T08:00:00.002000100+08:00"),o("B",t("002000100"))],"A","B");
+ordered([o("A",t("002000200"),t("000000101")),o("B",t("002000200"),t("000000102"))],"B","A");
+ordered([o("A","2026-12-21 10:00:00","2026-12-21 09:00:00"),o("B",t("002000100"))],"B","A");
+ordered([o("A","2026-02-29T10:00:00Z"),o("B",t("002000100"))],"B","A");
+ordered([o("A","unknown",t("001")),o("B","unknown",t("002")),o("C","unknown","no zone")],"B","A","C");
+ordered([o("B","unknown","unknown"),o("A","unknown","unknown")],"A","B");
+const mass=Array.from({length:10},(_,i)=>o("id"+i,t("002000"+(100+i).toString())));
+ordered(mass,...mass.map(x=>x.mergeKey).reverse());
+a.match(h,/return compareMostRecent\(results\);/u);
+a.match(h,/ordered\.sort\(\(a,b\)=>\(a\.at&&b\.at\?/u,"existing start rank path stays independent");
+console.log("Recency precision: verified end then start descending, canonical ties, no local-clock assumption, unchanged ascending rank path.");

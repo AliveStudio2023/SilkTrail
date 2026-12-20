@@ -1,0 +1,5 @@
+'use strict';const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),vm=require('vm');
+const s=fs.readFileSync(path.resolve(process.argv[2]||path.join(__dirname,'..','CommunityHD.html')),'utf8');
+const bounds=vm.runInNewContext(s.slice(s.indexOf('const printPageSize='),s.indexOf('function checklistUpdate(){'))+'\nchecklistBounds');
+for(const n of [0,1,149,150,151,170,1999,2000,2001,3500,9999]){const a=bounds(n);assert.equal(a[0][0],0);assert.equal(a.at(-1)[1],n);assert.equal(a.length,n<=2000?1:Math.ceil(n/500));let i=0;for(const [lo,hi] of a){assert.equal(lo,i);assert(hi>=lo);if(n>2000)assert(hi-lo<=500);i=hi}};
+assert.equal((s.match(/id="checklistOpen"/g)||[]).length,1);assert(s.includes('if(printState&&!$("checklistPrint").disabled)window.print()'));assert.equal((s.match(/window\.print\(\)/g)||[]).length,1);assert(s.includes('visits.slice(0,routeGuideLimit)'));console.log('PASS print checklist: inclusive and exclusive ranges cover all visits without overlap, 11 edges; interactive limit unchanged; explicit print only.');

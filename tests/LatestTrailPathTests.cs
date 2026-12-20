@@ -50,7 +50,7 @@ class LatestTrailPathTests{
    var active=F(root,"20411219-142000-000_slot2_000000000020.jsonl","{\"schema\":1}\n{\"incomplete\":");
    P(LatestTrailPath.Pick(root,Now)==active,"partial final record does not force a different capture");
    using(var win=new RecorderWindow(args[3],ignored=>{},root,copy)){
-      var w=win.Handle;var b=(Button)win.Controls.Find("copyLatestTrail",false).Single();var ordinary=win.Controls.OfType<Button>().First(x=>x.Text=="打开足迹图");
+      var w=win.Handle;var b=(Button)win.Controls.Find("copyLatestTrail",false).Single();var ordinary=win.Controls.OfType<Button>().First(x=>x.Text=="普通足迹图（手动导入）");
       P(b.Text=="复制最近足迹路径"&&writes==1&&!win.Visible,"real hidden button starts without copying");
       Click(ordinary);P(writes==1,"opening another view never copies anything");
       // Button uses actual UTC time, so test its click with the present year and an emptied fixture independent of fixed-2041 tests.

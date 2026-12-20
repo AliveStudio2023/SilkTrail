@@ -1,0 +1,14 @@
+const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),a=require("node:assert/strict");
+const s=fs.readFileSync(path.join(__dirname,"../CommunityHD.html"),"utf8"),start=s.indexOf("const saveGroupBooks="),end=s.indexOf("function saveGroupName(",start);
+a(start>=0&&end>start);const ctx=vm.createContext({});vm.runInContext(s.slice(start,end),ctx);const run=x=>vm.runInContext(x,ctx);
+a.match(run('saveGroupPlan(["A"]).err'),/至少/);
+a.equal(run('saveGroupPlan(["A","Q"]).err'),undefined);
+run('saveGroupBooks.set(1,{id:1,members:new Set(["A","B"])});saveGroupBooks.set(2,{id:2,members:new Set(["C","D"])});');
+a.equal(run('saveGroupPlan(["A","B"]).noChange'),true);
+a.equal(run('saveGroupPlan(["B","A","Q"]).existing.id'),1);
+a.match(run('saveGroupPlan(["A","Q"]).err'),/一部分/);
+a.match(run('saveGroupPlan(["A","B","C","D"]).err'),/多个/);
+a.match(run('saveGroupPlan(Array.from({length:49},(_,i)=>"k"+i)).err'),/48/);
+run('for(let i=3;i<=24;i++)saveGroupBooks.set(i,{id:i,members:new Set(["p"+i,"q"+i])});');
+a.match(run('saveGroupPlan(["Q","R"]).err'),/24/);
+console.log("Manual save group: deliberate new or extended group, exact reuse, partial/disjoint conflicts and bounds passed.");

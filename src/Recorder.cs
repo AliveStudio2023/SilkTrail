@@ -16,6 +16,7 @@ sealed class Recorder:IDisposable {
  public int Visits{get;private set;} public int Changes{get;private set;} public int MilestoneCount{get;private set;}
  public string Room{get;private set;} public string FileName{get;private set;}
  DoorTicket pendingDoor;long pendingDoorMs;bool cleanDoorSource;
+ readonly VerifiedProgressBank verifiedProgress=new VerifiedProgressBank();
  void ClearDoor(){pendingDoor=null;pendingDoorMs=0;cleanDoorSource=false;}
  void WatchDoor(Sample a,long ms){
     // Only an observed game-driven physical TransitionPoint ticket can witness arrival.
@@ -89,6 +90,7 @@ sealed class Recorder:IDisposable {
     var now=DateTime.UtcNow;long ms=watch.ElapsedMilliseconds;
     if(a==null){End("read-gap");return;}
     if(a.State!=4||a.Room==null){
+       verifiedProgress.Gap();
        WatchDoor(a,ms);
        if(last!=null&&a.Slot==last.Slot&&a.RunObject==last.RunObject&&ms-lastMs<3500){Milestones(a,false,now);}
        else { // Not evidence of a milestone change; next valid state is only a new baseline.
@@ -107,6 +109,12 @@ sealed class Recorder:IDisposable {
     if(entering){visit++;stroke++;Visits++;Room=a.Room;Emit("room",a.Room,had?null:"从此房间开始观察",a.Room,null,null,null,null,a.Region,null,null,RoomWitness.Metadata(a,VerifiedArrival(a,ms,had)));lastX=lastY=null;}
     if(a.Region!=null&&areas.Add(a.Region))Milestone("area",a.Region,null,a.Room,null,a.Region,"first-observed-in-segment");
     Milestones(a,roomCertain,now);
+    verifiedProgress.Observe(a,ms,now,(id,since,room,region)=>{
+       var spec=VerifiedProgressCatalog.Specs[id];
+       Emit(spec.Kind,id,spec.Label,room,1,since,null,null,region,spec.Category,spec.Confidence,
+          new Dictionary<string,object>{{"observedAtUtc",now.ToString("o",CultureInfo.InvariantCulture)}});
+       MilestoneCount++;
+    });
     if(had)foreach(var e in a.Inventory){
        int before;if(!last.Inventory.TryGetValue(e.Key,out before)){if(!(e.Key.StartsWith("tool/")&&last.ToolsFull)&&!(e.Key.StartsWith("item/")&&last.ItemsFull))continue;before=0;}if(e.Value<=before)continue;
        string label;bool known=GameSample.Labels.TryGetValue(e.Key,out label);string kind="progress",category=null;
@@ -131,6 +139,8 @@ sealed class Recorder:IDisposable {
     try{if(outFile!=null)Emit("stop",why,null,null,null,null,null,null);}
     finally{
        ClearDoor();var f=outFile;outFile=null;last=null;lastX=lastY=null;Room=null;paused=interrupted=false;previousUtc=milestoneUtc=fallUtc=null;
+       if(why=="game-quit"||why=="recorder-quit")verifiedProgress.Reset();
+       else verifiedProgress.Gap();
        benchBefore=deadBefore=null;permBefore=endingBefore=-1;endingWritten=0;bossBefore=null;fallRoom=null;inFall=fallWritten=corpseKnown=false;corpseBefore=null;bossWritten.Clear();areas.Clear();
        if(f!=null)f.Dispose();
     }

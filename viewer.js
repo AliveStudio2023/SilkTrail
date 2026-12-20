@@ -4,7 +4,7 @@ const reward=new Set(["collectable","tool","crest","progress","currency"]), mile
 const label={session:"记录开始",room:"进入房间",stop:"记录结束",collectable:"物品",tool:"工具",crest:"纹章",progress:"进度",ending:"结局",currency:"资源",gap:"未连续观测",boss:"首领",bench:"长椅",death:"阵亡",area:"区域到访"};
 const reason={"new-game":"观察到新开局","slot-resume":"继续记录旧档","existing-or-unknown":"从现有进度开始",menu:"返回菜单","game-quit":"退出游戏","plugin-unload":"插件停止","new-run":"新开周目",transition:"场景切换",cutscene:"过场"};
 const ids=["pharloom","undersea"], hash="08af9fc2461982f499632fcba49008490481024153beb5315074760d5a55a532", patch="1.1.33404";
-const artDefault="当前为房间示意底图。可选用本机「原版地图-1.1.33404」，无须上传；原图可能剧透。";
+const artDefault="公开源码版使用虚构房间示意；实际房间只显示局部足迹和时间线。";
 const roomIndex=new Map(), geos=new Map(), camera=new Map(), suppress=new Map();
 for(const l of atlas){
  const m=new Map(); geos.set(l.id,m);
@@ -36,7 +36,7 @@ function itemTitle(e){
  if(validText(e.label)&&e.label!==e.id&&/[\u3000-\u9fff]/u.test(e.label)&&!/^救出跳蚤 ·|^区域地图 ·| · 库存净增$/u.test(e.label))return e.label;
  if(e.kind==="collectable"&&e.id.startsWith("SavedFlea_"))return "救出跳蚤";
  if(e.kind==="progress"&&/^Has.*Map$/u.test(e.id))return "取得区域地图";
- return ({collectable:"未识别物品",tool:"未识别工具",crest:"未识别纹章",progress:"未识别进度",ending:"结局已记录",boss:"首领已击败",bench:"在长椅休息",death:"阵亡",currency:"资源变化"})[e.kind]||"未识别事件";
+ return ({collectable:"未识别物品",tool:"未识别工具",crest:"未识别纹章",progress:"未识别进度",ending:"结局已记录",boss:"首领记录",bench:"长椅记录",death:"阵亡记录",currency:"资源变化"})[e.kind]||"未识别事件";
 }
 function parse(s){
  const good=[]; let bad=0;
@@ -272,10 +272,7 @@ function drawTimeline(){
  el("more").hidden=list.length<=limit;
 }
 function draw(){drawMaps();drawRoom();drawTimeline();}
-function checkManifest(m){
- if(!m||m.origin!=="local-game-export"||m.gameVersion!==patch||typeof m.geometrySha256!=="string"||m.geometrySha256.toLowerCase()!==hash)throw Error("底图版本或投影版本不匹配。需要与本工具配套的 1.1.33404 地图文件夹。");
- if(!m.layers||!ids.every(id=>m.layers[id]===id+".png"))throw Error("文件夹应包含 pharloom.png 与 undersea.png。");
-}
+function checkManifest(){throw Error("公开源码版没有真实房间坐标库，普通查看器不加载实际底图。");}
 function checkPng(buf,l){
  const u=new Uint8Array(buf),d=new DataView(buf);
  if(u.length<24||![137,80,78,71,13,10,26,10].every((v,i)=>u[i]===v)||d.getUint32(8)!==13||String.fromCharCode(...u.slice(12,16))!=="IHDR")throw Error("不是有效的 PNG 头。");
@@ -314,14 +311,19 @@ async function loadPack(files){
   return next;
  }catch(e){for(const v of next.values())URL.revokeObjectURL(v);throw e;}
 }
-function sampleLog(){   let n=0,room=null,visit=0;const d=[],append=(kind,id,extra={})=>{
-    if(kind==="room"){room=id;visit++;}
-    d.push({schema:1,utc:new Date(1730000000000+n*9000).toISOString(),n:++n,session:"demo",run:"DEMO",slot:"演示",room,visit,kind,id,...extra});
-   };
-   append("session","existing-or-unknown");append("room","demo_a",{label:"演示：从此处开始观察"});
-   append("point","hero",{x:0,y:0,stroke:1});append("point","hero",{x:7,y:3,stroke:1});
-   append("bench","bench",{label:"演示长椅"});append("room","demo_b");append("collectable","demo_item",{label:"演示物品"});
-   append("gap","transition",{room:null});append("room","demo_c");append("boss","example",{label:"演示首领"});append("stop","menu");return d;
+function sampleLog(){
+ let n=0,room=null,visit=0;const d=[],append=(kind,id,extra={})=>{
+  if(kind==="room"){room=id;visit++;}
+  d.push({schema:1,utc:new Date(1730000000000+n*9000).toISOString(),n:++n,session:"demo",run:"DEMO",slot:"演示",room,visit,kind,id,...extra});
+ };
+ append("session","existing-or-unknown");append("room","Tut_01",{label:"从此房间开始观察",regionLabel:"苔穴"});
+ append("point","hero",{x:0,y:0,stroke:1});append("point","hero",{x:7,y:3,stroke:1});
+ append("area","MOSS_CAVE",{regionLabel:"苔穴"});append("bench","bench",{label:"在长椅休息"});
+ append("room","Bone_06");append("collectable","SavedFlea_Bone_06");
+ append("room","Bone_07");append("room","Bone_06");append("progress","hasNeedleThrow",{label:"丝之矛",category:"skill"});
+ append("gap","transition",{room:null});append("room","Bay_Fort_01",{regionLabel:"劫掠者堡垒"});
+ append("boss","example",{label:"演示首领"});append("death","death",{label:"阵亡"});
+ append("room","Bay_Fort_02");append("stop","menu"); return d;
 }
 function install(){
  el("run").onchange=selectRun;el("layer").onchange=drawMaps; el("hops").onchange=drawMaps;
@@ -337,7 +339,7 @@ function install(){
    setRecords(loaded,loaded.length?"已读取 "+files.length+" 份日志。"+(bad?" 已跳过 "+bad+" 行无效或截断记录。":""):"没有读到有效记录"+(bad?"（跳过 "+bad+" 行）":"")+"。");
   }catch(e){el("notice").textContent="读取失败："+e.message;}
  };
- el("demo").onclick=()=>setRecords(sampleLog(),"纯合成房间、点与事件；不是游戏原图或你的存档。");
+ el("demo").onclick=()=>setRecords(sampleLog(),"示例数据：房间取自参考 atlas，进房、物品、首领和阵亡均为演示，不是你的存档。");
  el("dropPack").onclick=()=>{importSequence++;setArt(new Map());el("packStatus").textContent=artDefault;};
  el("pack").onchange=async e=>{
   const files=Array.from(e.target.files);e.target.value="";if(!files.length)return;
